@@ -872,6 +872,8 @@ def translate_document(document_id: str, payload: dict):
     from app.language import translate_local
     for chunk in rec.get("chunks",[]):
         original=chunk.get("text","")
+        if not original.strip():
+            continue
         total += len(original)
         if total > 200000:
             raise HTTPException(413,"Document translation is limited to 200,000 extracted characters.")
