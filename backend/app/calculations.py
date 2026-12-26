@@ -125,4 +125,4 @@ def calculate(payload):
           "total_interest":str(total_interest.quantize(CENT,rounding=ROUND_HALF_UP)),
           "total_payment":str(total_paid.quantize(CENT,rounding=ROUND_HALF_UP)),
           "amortisation_schedule":schedule,"assumptions":["Monthly reducing-balance method","Constant annual nominal rate divided by 12","No fees, insurance, penalties or rate resets"]}
-    raise ValueError("operation must be simple_interest, compound_interest, emi, transaction_total, ownership_percentage equity_value, gain_loss, property_value, roi_percent or rental_yield_percent.")
+    raise ValueError("operation must be simple_interest, compound_interest, emi, transaction_total, ownership_percentage, equity_value, gain_loss, property_value, roi_percent or rental_yield_percent.")
