@@ -18,7 +18,7 @@ SYNTRIX is a local-first, evidence-oriented document intelligence and synopsis p
 - Table extraction endpoints with sheet/table location context; spreadsheet extraction retains cell-coordinate markers.
 - Source-aware evidence retrieval and exact-text search.
 - Domain specialist checklists for loan/banking, property, equity, legal and financial documents.
-- Explicit-input simple-interest, compound-interest and EMI calculations with amortisation schedule output, plus sale/purchase consideration, equity ownership percentage, share value and gain/loss arithmetic.
+- Explicit-input simple-interest, compound-interest and EMI calculations with amortisation schedule output, plus sale/purchase consideration, equity ownership percentage, share value, gain/loss, property value, ROI and rental yield arithmetic.
 - Six report template profiles with distinct section plans and theme colours.
 - No external AI API, cloud upload, telemetry or web verification.
 
@@ -56,7 +56,7 @@ Install Python dependencies with `pip install -r requirements-ocr.txt`, then ins
 - `POST /api/reports/synopsis.pdf` (paginated PDF export with source tables and category chart)
 - `POST /api/analysis/financial-reconciliation` (currency-aware INR amount normalization and evidence-linked potential conflict review)
 - `POST /api/analysis/specialists` (domain checklist evidence review)
-- `POST /api/analysis/calculate` (interest, EMI, transaction consideration, equity ownership/value and gain/loss using explicit inputs)
+- `POST /api/analysis/calculate` (interest, EMI, transaction consideration, equity ownership/value, gain/loss, property value, ROI and rental yield using explicit inputs)
 - `GET /api/templates`
 - `POST /api/languages/detect`
 - `POST /api/languages/translate` (optional local Argos models only)
