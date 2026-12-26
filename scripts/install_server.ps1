@@ -11,7 +11,7 @@ if (!$envMap["SYNTRIX_PASSWORD_HASH"]) {
   $password = [Convert]::ToBase64String($bytes).TrimEnd('=').Replace('+','-').Replace('/','_')
   $hash = docker run --rm caddy:2 caddy hash-password --plaintext $password
   Add-Content ".env" "`nSYNTRIX_PASSWORD_HASH=$hash"
-  Write-Host "Username: admin"
+  Write-Host "Username: $(if ($envMap['SYNTRIX_USERNAME']) { $envMap['SYNTRIX_USERNAME'] } else { 'admin' })"
   Write-Host "Password (save this now): $password"
 }
 docker compose build api
@@ -19,4 +19,4 @@ docker compose up -d ollama
 docker compose --profile model-setup run --rm model-init
 docker compose up -d api caddy
 docker compose ps
-Write-Host "SYNTRIX is available at http://localhost; configure DNS for automatic HTTPS."
+Write-Host "SYNTRIX gateway configured for $($envMap['SYNTRIX_DOMAIN']). Use HTTPS with public DNS and ports 80/443; localhost uses HTTP."
