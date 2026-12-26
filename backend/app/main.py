@@ -595,7 +595,7 @@ def make_synopsis_docx(report: dict, path: Path):
                 cells=table.add_row().cells
                 cells[0].text=item["value"]; cells[1].text=ref["document"]; cells[2].text=f'{ref["location"]} / line {ref["line"]}'
     else: doc.add_paragraph("Not found in uploaded documents.")
-    doc.add_heading("4. Timeline candidates",level=1)
+    doc.add_heading("6. Timeline candidates",level=1)
     if report["timeline_candidates"]:
         for item in report["timeline_candidates"]:
             doc.add_heading(item["date"],level=2)
@@ -604,13 +604,13 @@ def make_synopsis_docx(report: dict, path: Path):
                 p.add_run(f'{ref["document"]} — {ref["location"]}, line {ref["line"]}: ').bold=True
                 p.add_run(ref["text"])
     else: doc.add_paragraph("Not found in uploaded documents.")
-    doc.add_heading("5. Evidence excerpts",level=1)
+    doc.add_heading("7. Evidence excerpts",level=1)
     for item in report["key_evidence"]:
         p=doc.add_paragraph()
         p.paragraph_format.space_after=Pt(3)
         p.add_run(f'{item["document"]} | {item["location"]} | line {item["line"]}').bold=True
         doc.add_paragraph(item["text"])
-    doc.add_heading("6. Repeated values requiring review",level=1)
+    doc.add_heading("8. Repeated values requiring review",level=1)
     doc.add_paragraph(report["repeated_values"]["interpretation"])
     for group_name in ["amounts_repeated_across_evidence","dates_repeated_across_evidence"]:
         doc.add_heading(group_name.replace("_"," ").title(),level=2)
@@ -618,7 +618,7 @@ def make_synopsis_docx(report: dict, path: Path):
         if not group: doc.add_paragraph("No repeated candidates detected.")
         for item in group:
             doc.add_paragraph(f'{item["value"]}: '+ "; ".join(f'{ref["document"]} ({ref["location"]}, line {ref["line"]})' for ref in item["references"]),style="List Bullet")
-    doc.add_heading("7. Scope and limitations",level=1)
+    doc.add_heading("9. Scope and limitations",level=1)
     for line in report["limitations"]: doc.add_paragraph(line,style="List Bullet")
     doc.add_paragraph("Important: this synopsis is a structured index of extracted evidence, not a substitute for reviewing the complete original documents.")
     doc.save(path)
