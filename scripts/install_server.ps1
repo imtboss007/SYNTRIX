@@ -10,7 +10,7 @@ if (!$envMap["SYNTRIX_PASSWORD_HASH"]) {
   [Security.Cryptography.RandomNumberGenerator]::Fill($bytes)
   $password = [Convert]::ToBase64String($bytes).TrimEnd('=').Replace('+','-').Replace('/','_')
   $hash = docker run --rm caddy:2 caddy hash-password --plaintext $password
-  Add-Content ".env" "`nSYNTRIX_USERNAME=admin`nSYNTRIX_PASSWORD_HASH=$hash`nSYNTRIX_OLLAMA_MODEL=qwen2.5:3b`nSYNTRIX_MAX_FILE_BYTES=1073741824`nSYNTRIX_MAX_WORKSPACE_BYTES=1073741824"
+  Add-Content ".env" "`nSYNTRIX_PASSWORD_HASH=$hash"
   Write-Host "Username: admin"
   Write-Host "Password (save this now): $password"
 }
