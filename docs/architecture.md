@@ -7,9 +7,11 @@
 4. Extract native text from PDF, DOCX, XLSX, CSV and TXT.
 5. Use local Tesseract for images and image-only PDF pages when configured.
 6. Preserve document ID, filename, page/table/sheet location and extraction method.
-7. Run heuristic classification, script-based language hints and candidate entity extraction.
-8. Persist metadata, extracted chunks and candidate entities in SQLite.
+7. Run heuristic classification, script-based language detection with optional Lingua confidence, and candidate entity extraction.
+8. Persist metadata, extracted chunks, candidate entities and processing-job states in SQLite.
 9. Search retrieved evidence and return source-linked snippets.
+10. Run domain-specific evidence checklists and explicit-input financial calculations.
+11. Publish DOCX/PDF using selectable report profiles and colour themes.
 
 ## Persistence
 - SQLite database: `data/syntrix.sqlite3`.
@@ -20,22 +22,30 @@
 ## Integrity boundaries
 - Extracted text is evidence, not a verified conclusion.
 - Classification and entity extraction are heuristic candidates.
-- Script detection is not full language identification or translation.
+- Unicode script detection is a fallback; optional Lingua improves language identification. Offline translation requires separately installed Argos language-pair models.
 - The current synopsis endpoint is keyword retrieval, not semantic reasoning.
 - Calculations, assumptions, estimates and extracted facts must be separate data types.
+- Financial calculations must use explicit user inputs; no hidden principal, rate or period is inferred.
+- Specialist agents are deterministic checklist modules and must not present themselves as licensed professional advice.
 - Conflicting values must be shown with source references, not silently reconciled.
 - External web research must require explicit user instruction.
 
-## Next increments
-- Resumable upload sessions and asynchronous job queue.
-- OCR worker isolation and language-pack diagnostics.
-- Layout-aware parsing and cell-level spreadsheet provenance.
-- Full multilingual language identification and optional local translation.
-- Improved entity linking and financial normalisation.
-- Deterministic calculation service and reconciliation workflow.
-- Evidence graph and conflict-review UI.
-- Template-driven DOCX/PDF/XLSX publishing.
-- Authentication, role-based access, encryption, audit trail and retention controls.
+## Implemented increments
+- Resumable upload sessions with SHA-256 verification and 1 GiB configurable total workspace reservation.
+- SQLite processing-job ledger with startup recovery of queued/interrupted work; workers still execute inside the API process.
+- Optional Lingua language identification and Argos offline translation integration.
+- Domain checklist modules for loan/banking, property, equity, legal and financial records.
+- Explicit-input simple-interest, compound-interest and EMI calculators.
+- Selectable professional, loan, property, legal, equity and financial report profiles.
+- PDF and DOCX outputs with source references, category chart, specialist checklist results and selected theme.
+
+## Remaining production hardening
+- Dedicated isolated worker service and distributed queue for multi-process deployments.
+- OCR worker isolation, language-pack diagnostics and high-volume memory/performance profiling.
+- Layout-aware PDF/DOCX parsing and cell-level provenance for all spreadsheet/table formats.
+- Evidence graph, stronger semantic conflict review and human approval workflow.
+- Template-specific section composition, richer chart types and full multilingual font embedding.
+- Authentication, role-based access, encryption at rest/in transit, audit trail and retention controls.
 
 ## Large-file caveat
-Uploads are written to disk in chunks, avoiding one full-file byte buffer in the route. FastAPI/Starlette may spool multipart bodies before route execution. Uploads are not resumable, extraction remains synchronous, and actual limits depend on disk, RAM, file format and OCR workload. The 1 GiB guard is a configuration ceiling, not a performance guarantee.
+Uploads are written to disk in chunks, avoiding one full-file byte buffer in the route. FastAPI/Starlette may spool multipart bodies before route execution. Resumable uploads are available. Extraction runs as a persisted in-process job with startup recovery, not as a distributed worker service; an unclean shutdown during a job may require retry. Actual limits depend on disk, RAM, file format and OCR workload. The 1 GiB guard is a configuration ceiling, not a performance guarantee.
