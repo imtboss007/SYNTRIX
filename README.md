@@ -60,6 +60,7 @@ Install Python dependencies with `pip install -r requirements-ocr.txt`, then ins
 - `GET /api/templates`
 - `POST /api/languages/detect`
 - `POST /api/languages/translate` (optional local Argos models only)
+- `POST /api/documents/{id}/translate` (translate extracted document chunks while retaining source locations)
 - `GET /api/jobs/{document_id}`
 
 ## Limitations
