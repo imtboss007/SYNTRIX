@@ -61,6 +61,7 @@ async function expertSynopsis(){
    }).join('');
   }
   html+='<p class="note">Citation check: '+d.citation_validation.valid+' valid / '+d.citation_validation.checked+' supplied references. Invalid: '+d.citation_validation.invalid+'. Human review is still required.</p>';
+  if(d.context_truncated||d.source_lines_truncated)html+='<p class="note">Context limits applied: '+d.source_lines_truncated+' source line(s) shortened; additional evidence omitted: '+d.context_truncated+'. Review the complete source documents.</p>';
   box.innerHTML=html;
  }catch(e){box.textContent=e.message}
 }
