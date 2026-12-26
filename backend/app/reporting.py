@@ -8,19 +8,47 @@ def make_synopsis_pdf(report, path):
     from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, KeepTogether
     from reportlab.graphics.shapes import Drawing
     from reportlab.graphics.charts.barcharts import HorizontalBarChart
+    from reportlab.pdfbase import pdfmetrics
+    from reportlab.pdfbase.ttfonts import TTFont
+    import os
+    from pathlib import Path
+
+    font_regular="Helvetica"
+    font_bold="Helvetica-Bold"
+    regular_path=os.getenv("SYNTRIX_FONT_PATH")
+    bold_path=os.getenv("SYNTRIX_FONT_BOLD_PATH")
+    if not regular_path:
+        candidates=[
+          "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+          "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
+          r"C:\Windows\Fonts\arial.ttf"
+        ]
+        regular_path=next((x for x in candidates if Path(x).exists()),None)
+    if regular_path and Path(regular_path).exists():
+        try:
+            pdfmetrics.registerFont(TTFont("SyntrixUnicode",regular_path))
+            font_regular="SyntrixUnicode"
+            if bold_path and Path(bold_path).exists():
+                pdfmetrics.registerFont(TTFont("SyntrixUnicodeBold",bold_path))
+                font_bold="SyntrixUnicodeBold"
+            else:
+                font_bold=font_regular
+        except Exception:
+            font_regular="Helvetica"
+            font_bold="Helvetica-Bold"
 
     navy = colors.HexColor("#142B4C")
     blue = colors.HexColor("#" + report.get("template", {}).get("accent", "1E5C82"))
     pale = colors.HexColor("#EAF1F7")
     grey = colors.HexColor("#5E6B7C")
     styles = getSampleStyleSheet()
-    styles.add(ParagraphStyle(name="SynTitle", parent=styles["Title"], fontName="Helvetica-Bold",
+    styles.add(ParagraphStyle(name="SynTitle", parent=styles["Title"], fontName=font_bold,
         fontSize=23, leading=28, textColor=navy, spaceAfter=8))
     styles.add(ParagraphStyle(name="SynH1", parent=styles["Heading1"], fontName="Helvetica-Bold",
         fontSize=14, leading=18, textColor=blue, spaceBefore=12, spaceAfter=7))
-    styles.add(ParagraphStyle(name="SynBody", parent=styles["BodyText"], fontSize=8.5, leading=12,
+    styles.add(ParagraphStyle(name="SynBody", parent=styles["BodyText"], fontName=font_regular, fontSize=8.5, leading=12,
         textColor=colors.HexColor("#2B3648"), spaceAfter=4))
-    styles.add(ParagraphStyle(name="SynSmall", parent=styles["BodyText"], fontSize=7, leading=9, textColor=grey))
+    styles.add(ParagraphStyle(name="SynSmall", parent=styles["BodyText"], fontName=font_regular, fontSize=7, leading=9, textColor=grey))
     styles.add(ParagraphStyle(name="SynCell", parent=styles["BodyText"], fontSize=7, leading=9))
     story = [
         Paragraph(escape(report["title"]), styles["SynTitle"]),
@@ -131,7 +159,7 @@ def make_synopsis_pdf(report, path):
         width, height = A4
         canvas.setStrokeColor(colors.HexColor("#CBD5E1"))
         canvas.line(18*mm, 15*mm, width-18*mm, 15*mm)
-        canvas.setFont("Helvetica", 7)
+        canvas.setFont(font_regular, 7)
         canvas.setFillColor(grey)
         canvas.drawString(18*mm, 10*mm, "SYNTRIX | Evidence-linked synopsis | Verify against original sources")
         canvas.drawRightString(width-18*mm, 10*mm, "Page " + str(doc.page))
