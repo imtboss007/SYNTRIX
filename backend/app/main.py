@@ -510,7 +510,9 @@ def make_synopsis_docx(report: dict, path: Path):
     normal = doc.styles["Normal"]
     normal.font.name = "Aptos"; normal.font.size = Pt(9.5)
     normal.font.color.rgb = RGBColor(43, 54, 72)
-    for style_name, size, color in [("Title",25,(20,43,76)),("Heading 1",16,(20,65,105)),("Heading 2",11,(30,92,130))]:
+    accent=report.get("template",{}).get("accent","1E5C82")
+    accent_rgb=tuple(int(accent[i:i+2],16) for i in (0,2,4))
+    for style_name, size, color in [("Title",25,(20,43,76)),("Heading 1",16,accent_rgb),("Heading 2",11,accent_rgb)]:
         st=doc.styles[style_name]; st.font.name="Aptos Display"; st.font.size=Pt(size); st.font.bold=True
         st.font.color.rgb=RGBColor(*color)
     header=sec.header.paragraphs[0]
