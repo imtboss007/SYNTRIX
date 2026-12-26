@@ -24,7 +24,7 @@ SYNTRIX is a server-hosted, evidence-oriented document intelligence and synopsis
 
 ## Server installation (recommended)
 
-**Install once on the server; users access SYNTRIX through a browser.** The server installer builds a container image and provisions the OCR engine, common Indian-language Tesseract packs (English, Hindi, Tamil, Kannada, Malayalam, Telugu, Gujarati, Bengali, Punjabi, Odia and Arabic), Noto fonts, language-processing Python packages, a private Ollama model service, persistent storage and an authenticated Caddy web gateway. Ollama and the API are not published directly to the internet.
+**Install once on the server; users access SYNTRIX through a browser.** The server installer builds a container image and provisions the OCR engine, a broad server-installed Tesseract OCR pack set (Indian languages, Arabic, major European languages, Japanese, Korean and simplified/traditional Chinese), Noto multilingual/CJK fonts, offline language-processing packages, configured Argos translation pairs, a private Ollama model service, persistent storage and an authenticated Caddy web gateway. Ollama and the API are not published directly to the internet.
 
 Requirements for the server:
 - A Linux server or Windows machine running Docker Desktop/Engine with Docker Compose v2.
