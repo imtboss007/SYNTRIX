@@ -18,3 +18,9 @@ jobs:
         env:
           PYTHONPATH: backend
         run: pytest -q
+      - name: Validate server deployment configuration
+        run: |
+          cp .env.example .env
+          echo 'SYNTRIX_PASSWORD_HASH=$2a$12$ci-placeholder-hash' >> .env
+          docker compose config --quiet
+          bash -n scripts/install_server.sh
