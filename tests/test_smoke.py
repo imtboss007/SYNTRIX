@@ -120,3 +120,21 @@ def test_financial_reconciliation_flags_review_not_fact():
     assert data["amount_candidate_count"] == 2
     assert len(data["potential_conflicts"]) == 1
     assert "not proof of contradiction" in data["potential_conflicts"][0]["warning"]
+
+
+def test_professional_pdf_export():
+    payload = b"Property valuation INR 85 lakh dated 2026-02-12"
+    import hashlib
+    init = client.post("/api/uploads/init", json={
+        "filename": "valuation.txt", "size": len(payload),
+        "sha256": hashlib.sha256(payload).hexdigest(), "chunk_size": 262144
+    })
+    sid = init.json()["session_id"]
+    assert client.put(f"/api/uploads/{sid}/chunks/0", content=payload).status_code == 200
+    complete = client.post(f"/api/uploads/{sid}/complete")
+    assert complete.status_code == 200
+    doc_id = complete.json()["document_id"]
+    response = client.post("/api/reports/synopsis.pdf", json={"document_ids":[doc_id]})
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "application/pdf"
+    assert response.content.startswith(b"%PDF")
