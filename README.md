@@ -4,7 +4,7 @@
 SYNTRIX is a local-first, evidence-oriented document intelligence and synopsis platform.
 
 ## Current foundation
-- Multi-file intake for PDF, DOCX, XLSX, CSV, TXT and common image formats.
+- Multi-file intake for PDF, DOCX, PPTX, XLSX, CSV, TXT and common image formats.
 - Direct multi-file intake plus resumable chunk-upload sessions with SHA-256 integrity checks and duplicate detection.
 - Background document extraction scheduled after resumable upload completion (in-process FastAPI background task).
 - SQLite metadata, extracted-text persistence and a recoverable processing-job ledger across application restarts.
