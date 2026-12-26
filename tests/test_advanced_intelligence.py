@@ -126,3 +126,17 @@ def test_property_value_and_roi_calculations():
     assert value["total_with_entered_costs"]=="6100000.00"
     roi=calculate({"operation":"roi_percent","investment":"100000","gain":"15000"})
     assert roi["roi_percentage"]=="15.0000"
+
+
+def test_local_llm_citation_validation():
+    from app.local_llm import _validate_citations
+    evidence=[{"document_id":"doc-1","location":"Page 2","line":7,"text":"Loan principal INR 1 lakh"}]
+    report={"facts":[{"claim":"Principal is INR 1 lakh","citations":[
+        {"document_id":"doc-1","location":"Page 2","line":"7"},
+        {"document_id":"invented","location":"Page 9","line":99}
+    ]}]}
+    result=_validate_citations(report,evidence)
+    assert result["checked"]==2
+    assert result["valid"]==1
+    assert result["invalid"]==1
+    assert report["facts"][0]["citation_validation"]=="partial_or_missing"
