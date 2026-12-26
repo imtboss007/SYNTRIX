@@ -3,12 +3,15 @@
 
 SYNTRIX is a local-first, evidence-oriented document intelligence and synopsis platform.
 
-## MVP foundation
+## Current foundation
 - Multi-file intake for PDF, DOCX, XLSX, CSV, TXT and common image formats.
-- Native PDF text extraction, DOCX paragraphs/tables and XLSX worksheets.
+- Chunked file writing to disk with SHA-256 integrity and duplicate detection.
+- SQLite metadata and extracted-text persistence across application restarts.
+- Native PDF, DOCX, XLSX and text extraction.
 - Optional local Tesseract OCR for images and scanned PDF pages.
+- Heuristic document classification (loan/banking, property, equity, legal, financial, identity, general).
+- Script-based language hints and candidate extraction for dates, currency amounts, emails and phone-like strings.
 - Source-aware evidence retrieval and exact-text search.
-- Duplicate detection using SHA-256.
 - No external AI API, cloud upload, telemetry or web verification.
 
 ## Run locally
@@ -23,17 +26,28 @@ uvicorn app.main:app --reload
 Open http://127.0.0.1:8000
 
 ## Optional OCR
-Install Python dependencies with `pip install -r requirements-ocr.txt`, then install the Tesseract system binary and required language data. Example language codes: `eng`, `hin`, `tam`, `kan`. The upload endpoint accepts `ocr_languages`, e.g. `eng+hin`.
+Install Python dependencies with `pip install -r requirements-ocr.txt`, then install the Tesseract system binary and required language data. Example language codes: `eng`, `hin`, `tam`, `kan`. Upload accepts `ocr_languages`, e.g. `eng+hin`.
+
+## API
+- `GET /api/health`
+- `POST /api/upload` (multipart files; optional ocr_languages)
+- `GET /api/documents`
+- `GET /api/documents/{id}`
+- `GET /api/documents/{id}/analysis`
+- `GET /api/analytics/overview`
+- `GET /api/search?q=...`
+- `POST /api/synopsis` with `{"question":"..." }`
 
 ## Limitations
-This is an early executable foundation, not a production-ready 1 GB ingestion service. Resumable uploads, persistent database-backed jobs, scalable storage, OCR worker isolation, authentication, encryption, advanced multilingual semantic analysis, financial reconciliation and polished DOCX/PDF publishing remain future work. OCR requires locally installed Tesseract language packs. The synopsis endpoint retrieves evidence; it does not make professional legal, financial or valuation conclusions.
+This remains an early MVP. The 1 GiB per-file guard is not a guarantee that any machine can process a 1 GiB document quickly or successfully. Upload chunks are written to disk, but uploads are not yet resumable and extraction is synchronous. OCR requires locally installed Tesseract language packs. Script-based language hints are not full language identification. Entity extraction uses conservative regular expressions and can produce false positives or miss values. Classification is heuristic, not an expert decision. The synopsis endpoint retrieves evidence; it does not make professional legal, financial or valuation conclusions.
 
-## Principles
+## Integrity principles
 - No fabricated facts, figures or references.
 - Missing information is explicitly labelled.
-- Keep extracted evidence separate from calculations, estimates and assumptions.
+- Extracted candidates are not verified conclusions.
+- Keep extracted facts separate from calculations, estimates and assumptions.
+- Conflicting values must remain visible with their source references.
 - External verification is opt-in only.
-- Review third-party dependency licences before redistribution.
 
 ## Licence
 MIT for this project code. Third-party dependencies retain their own licences.
