@@ -839,3 +839,36 @@ def ocr_diagnostics():
             result["error"]=str(exc)
     result["note"]="OCR readiness depends on installed Tesseract language data. Missing language packs are not downloaded automatically."
     return result
+
+
+@app.post("/api/documents/{document_id}/translate")
+def translate_document(document_id: str, payload: dict):
+    rec=records.get(document_id)
+    if not rec:
+        raise HTTPException(404,"Document not found.")
+    target=str(payload.get("target","en")).lower()
+    source=str(payload.get("source","auto")).lower()
+    if not target:
+        raise HTTPException(400,"target language code is required.")
+    translated=[]
+    total=0
+    from app.language import translate_local
+    for chunk in rec.get("chunks",[]):
+        original=chunk.get("text","")
+        total += len(original)
+        if total > 200000:
+            raise HTTPException(413,"Document translation is limited to 200,000 extracted characters.")
+        detected=identify_language(original)
+        source_code=detected["code"] if source=="auto" else source
+        if source_code=="und":
+            raise HTTPException(422,"Source language could not be identified; provide a source language code.")
+        try:
+            translated_text=translate_local(original,source_code,target)
+        except RuntimeError as exc:
+            raise HTTPException(409,str(exc))
+        translated.append({"location":chunk["location"],"source_language":source_code,
+            "target_language":target,"translated_text":translated_text,
+            "source_method":chunk.get("method","unknown")})
+    return {"document_id":document_id,"filename":rec["filename"],"translated_chunks":translated,
+        "external_service_used":False,
+        "notice":"Offline machine translation can contain errors. Retain the original source for verification."}
