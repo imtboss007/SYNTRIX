@@ -90,3 +90,21 @@ def test_calculator_transaction_without_loan_fields():
 
 def test_english_fallback_language_hint():
     assert detect_language("Agreement dated 31 December 2024")["code"]=="en"
+
+
+def test_document_translation_preserves_original_for_same_language():
+    import hashlib
+    from app.main import app
+    from fastapi.testclient import TestClient
+    client=TestClient(app)
+    payload="தமிழ் ஆவணம்".encode()
+    init=client.post("/api/uploads/init",json={
+        "filename":"tamil.txt","size":len(payload),
+        "sha256":hashlib.sha256(payload).hexdigest(),"chunk_size":262144})
+    sid=init.json()["session_id"]
+    assert client.put(f"/api/uploads/{sid}/chunks/0",content=payload).status_code==200
+    completed=client.post(f"/api/uploads/{sid}/complete")
+    doc_id=completed.json()["document_id"]
+    response=client.post(f"/api/documents/{doc_id}/translate",json={"source":"auto","target":"ta"})
+    assert response.status_code==200
+    assert response.json()["translated_chunks"][0]["translated_text"]=="தமிழ் ஆவணம்"
