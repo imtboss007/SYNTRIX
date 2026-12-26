@@ -33,6 +33,8 @@ uvicorn app.main:app --reload
 ```
 Open http://127.0.0.1:8000
 
+Copy `.env.example` into your local environment configuration and set the variables in your shell/service manager. The defaults reserve up to 1 GiB total workspace storage. PDF Unicode fonts and Tesseract language data are optional host-level assets.
+
 ## Optional multilingual tooling
 
 Install the optional language packages with `pip install -r requirements-language.txt` from the `backend` directory (or `pip install -r backend/requirements-language.txt` from the repository root). Lingua improves offline language identification. Argos Translate runs offline only after the required source/target language model packages have been installed locally; model packages are not bundled with SYNTRIX. The core application remains usable without these optional packages.
