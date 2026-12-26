@@ -85,6 +85,8 @@ def detect_language(text: str):
     if words and max(scores.values(),default=0)>=2:
         code=max(scores,key=scores.get)
         return {"code":code,"name":LANGUAGE_NAMES.get(code,code),"confidence":round(scores[code]/len(words),4),"method":"lexical_fallback"}
+    if re.search(r"[A-Za-z]",sample):
+        return {"code":"en","name":"English / Latin-script text","confidence":0.25,"method":"latin_script_fallback"}
     return {"code":"und","name":"Undetermined","confidence":0.0,"method":"fallback"}
 
 def translate_local(text: str, source: str, target: str):
