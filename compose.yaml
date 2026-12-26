@@ -1,0 +1,65 @@
+services:
+  api:
+    build: { context: ., dockerfile: Dockerfile }
+    image: syntrix:server
+    restart: unless-stopped
+    env_file: [.env]
+    environment:
+      SYNTRIX_OLLAMA_URL: http://ollama:11434
+      SYNTRIX_OLLAMA_MODEL: ${SYNTRIX_OLLAMA_MODEL:-qwen2.5:3b}
+      SYNTRIX_FONT_PATH: /usr/share/fonts/truetype/noto/NotoSans-Regular.ttf
+      SYNTRIX_FONT_BOLD_PATH: /usr/share/fonts/truetype/noto/NotoSans-Bold.ttf
+      TESSDATA_PREFIX: /usr/share/tesseract-ocr/5/tessdata
+    volumes: [syntrix_data:/opt/syntrix/data]
+    depends_on:
+      ollama: { condition: service_healthy }
+    expose: ["8000"]
+    networks: [syntrix_internal]
+  ollama:
+    image: ollama/ollama:latest
+    restart: unless-stopped
+    volumes: [syntrix_models:/root/.ollama]
+    expose: ["11434"]
+    networks: [syntrix_internal]
+    healthcheck:
+      test: ["CMD-SHELL","ollama list >/dev/null 2>&1"]
+      interval: 20s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+  model-init:
+    image: ollama/ollama:latest
+    restart: "no"
+    environment:
+      MODEL: ${SYNTRIX_OLLAMA_MODEL:-qwen2.5:3b}
+    volumes: [syntrix_models:/root/.ollama]
+    entrypoint: ["/bin/sh","-c"]
+    command: ["until ollama list >/dev/null 2>&1; do sleep 2; done; ollama pull \"$${MODEL}\""]
+    depends_on:
+      ollama: { condition: service_healthy }
+    networks: [syntrix_internal]
+    profiles: ["model-setup"]
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    env_file: [.env]
+    environment:
+      SYNTRIX_DOMAIN: ${SYNTRIX_DOMAIN:-localhost}
+      SYNTRIX_USERNAME: ${SYNTRIX_USERNAME:-admin}
+      SYNTRIX_PASSWORD_HASH: ${SYNTRIX_PASSWORD_HASH}
+    ports: ["80:80","443:443","443:443/udp"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      api: { condition: service_healthy }
+    networks: [syntrix_internal]
+volumes:
+  syntrix_data:
+  syntrix_models:
+  caddy_data:
+  caddy_config:
+networks:
+  syntrix_internal:
+    driver: bridge
