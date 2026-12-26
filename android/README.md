@@ -15,3 +15,5 @@ Output: `app/build/outputs/apk/debug/app-debug.apk`.
 The debug APK is suitable for installation/testing but is not a signed Play Store release. A production release requires a separately managed signing key.
 
 The Android WebView client also supports the server's HTTP Basic Authentication prompt and saves exported reports through Android's download manager.
+
+Build validation is automated for pull requests and main-branch client changes.
