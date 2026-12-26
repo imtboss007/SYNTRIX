@@ -535,6 +535,8 @@ def make_synopsis_docx(report: dict, path: Path):
     from docx.shared import Inches, Pt, RGBColor
     from docx.enum.text import WD_ALIGN_PARAGRAPH
     from docx.enum.section import WD_SECTION
+    from docx.oxml import OxmlElement
+    from docx.oxml.ns import qn
     doc = Document()
     sec = doc.sections[0]
     sec.top_margin = Inches(0.72); sec.bottom_margin = Inches(0.72)
@@ -557,6 +559,14 @@ def make_synopsis_docx(report: dict, path: Path):
     footer.alignment=WD_ALIGN_PARAGRAPH.CENTER
     for run in footer.runs:
         run.font.size=Pt(7); run.font.color.rgb=RGBColor(115,126,142)
+    page_run=footer.add_run("  |  Page ")
+    begin=OxmlElement("w:fldChar"); begin.set(qn("w:fldCharType"),"begin")
+    instruction=OxmlElement("w:instrText"); instruction.set(qn("xml:space"),"preserve"); instruction.text=" PAGE "
+    separate=OxmlElement("w:fldChar"); separate.set(qn("w:fldCharType"),"separate")
+    value=OxmlElement("w:t"); value.text="1"
+    end=OxmlElement("w:fldChar"); end.set(qn("w:fldCharType"),"end")
+    for element in (begin,instruction,separate,value,end): page_run._r.append(element)
+    page_run.font.size=Pt(7); page_run.font.color.rgb=RGBColor(115,126,142)
     p=doc.add_paragraph(style="Title"); p.add_run(report["title"])
     p=doc.add_paragraph()
     p.add_run("Generated: ").bold=True; p.add_run(report["generated_at"])
@@ -570,7 +580,14 @@ def make_synopsis_docx(report: dict, path: Path):
     for source in report["sources"]:
         cells=table.add_row().cells
         for cell,text in zip(cells,[source["filename"],source["category"],source["language_hint"],source["status"]]): cell.text=str(text)
-    doc.add_heading("3. Specialist checklist review",level=1)
+    doc.add_heading("3. Document category summary",level=1)
+    category_table=doc.add_table(rows=1,cols=2); category_table.style="Light Shading Accent 1"
+    category_table.rows[0].cells[0].text="Category"
+    category_table.rows[0].cells[1].text="Document count"
+    for category,count in report["categories"].items():
+        cells=category_table.add_row().cells
+        cells[0].text=str(category); cells[1].text=str(count)
+    doc.add_heading("4. Specialist checklist review",level=1)
     for specialist in report.get("specialist_analysis",{}).get("results",[]):
         doc.add_heading(specialist["specialist"],level=2)
         for check in specialist["checks"]:
@@ -578,7 +595,7 @@ def make_synopsis_docx(report: dict, path: Path):
             p.add_run(check["item"]+" — "+check["status"]).bold=True
             for evidence in check["evidence"][:5]:
                 doc.add_paragraph(f'{evidence["document"]} | {evidence["location"]} | line {evidence["line"]}: {evidence["text"]}',style="List Bullet 2")
-    doc.add_heading("4. Template-specific analysis",level=1)
+    doc.add_heading("5. Template-specific analysis",level=1)
     for section in report.get("template_sections",[]):
         doc.add_heading(section["label"],level=2)
         if section["evidence"]:
@@ -586,7 +603,7 @@ def make_synopsis_docx(report: dict, path: Path):
                 doc.add_paragraph(f'{evidence["document"]} | {evidence["location"]} | line {evidence["line"]}: {evidence["text"]}',style="List Bullet")
         elif section["status"]=="not_found":
             doc.add_paragraph("Not found in uploaded documents.")
-    doc.add_heading("5. Extracted financial figures",level=1)
+    doc.add_heading("6. Extracted financial figures",level=1)
     if report["financial_figures"]:
         table=doc.add_table(rows=1,cols=3); table.style="Light Shading Accent 1"
         for cell,text in zip(table.rows[0].cells,["Extracted value","Source","Location / line"]): cell.text=text
@@ -595,7 +612,7 @@ def make_synopsis_docx(report: dict, path: Path):
                 cells=table.add_row().cells
                 cells[0].text=item["value"]; cells[1].text=ref["document"]; cells[2].text=f'{ref["location"]} / line {ref["line"]}'
     else: doc.add_paragraph("Not found in uploaded documents.")
-    doc.add_heading("6. Timeline candidates",level=1)
+    doc.add_heading("7. Timeline candidates",level=1)
     if report["timeline_candidates"]:
         for item in report["timeline_candidates"]:
             doc.add_heading(item["date"],level=2)
@@ -604,13 +621,13 @@ def make_synopsis_docx(report: dict, path: Path):
                 p.add_run(f'{ref["document"]} — {ref["location"]}, line {ref["line"]}: ').bold=True
                 p.add_run(ref["text"])
     else: doc.add_paragraph("Not found in uploaded documents.")
-    doc.add_heading("7. Evidence excerpts",level=1)
+    doc.add_heading("8. Evidence excerpts",level=1)
     for item in report["key_evidence"]:
         p=doc.add_paragraph()
         p.paragraph_format.space_after=Pt(3)
         p.add_run(f'{item["document"]} | {item["location"]} | line {item["line"]}').bold=True
         doc.add_paragraph(item["text"])
-    doc.add_heading("8. Repeated values requiring review",level=1)
+    doc.add_heading("9. Repeated values requiring review",level=1)
     doc.add_paragraph(report["repeated_values"]["interpretation"])
     for group_name in ["amounts_repeated_across_evidence","dates_repeated_across_evidence"]:
         doc.add_heading(group_name.replace("_"," ").title(),level=2)
@@ -618,7 +635,7 @@ def make_synopsis_docx(report: dict, path: Path):
         if not group: doc.add_paragraph("No repeated candidates detected.")
         for item in group:
             doc.add_paragraph(f'{item["value"]}: '+ "; ".join(f'{ref["document"]} ({ref["location"]}, line {ref["line"]})' for ref in item["references"]),style="List Bullet")
-    doc.add_heading("9. Scope and limitations",level=1)
+    doc.add_heading("10. Scope and limitations",level=1)
     for line in report["limitations"]: doc.add_paragraph(line,style="List Bullet")
     doc.add_paragraph("Important: this synopsis is a structured index of extracted evidence, not a substitute for reviewing the complete original documents.")
     doc.save(path)
