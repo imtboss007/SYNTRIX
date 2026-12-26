@@ -97,10 +97,10 @@ def extract_text(path: Path, suffix: str, languages: str = "eng"):
         wb = load_workbook(path, read_only=True, data_only=True)
         for ws in wb.worksheets:
             lines = []
-            for row in ws.iter_rows(values_only=True):
-                vals = [str(v) for v in row if v is not None]
+            for row in ws.iter_rows():
+                vals = [f"{cell.coordinate}={cell.value}" for cell in row if cell.value is not None]
                 if vals: lines.append(" | ".join(vals))
-            if lines: chunks.append({"location": f"Sheet: {ws.title}", "text": "\n".join(lines), "method": "table_extraction"})
+            if lines: chunks.append({"location": f"Sheet: {ws.title}", "text": "\n".join(lines), "method": "table_extraction", "cell_references": True})
         wb.close()
     elif suffix in {".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp"}:
         from PIL import Image
