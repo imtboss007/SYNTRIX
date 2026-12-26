@@ -1,0 +1,3 @@
+# Also install the Tesseract OCR system binary and desired language data.
+Pillow>=10,<13
+pytesseract>=0.3.10,<1
