@@ -45,6 +45,8 @@ def calculate(payload):
         purchase=D(payload.get("purchase_cost"),"purchase_cost")
         sale=D(payload.get("sale_proceeds"),"sale_proceeds")
         costs=D(payload.get("additional_costs",0),"additional_costs")
+        if purchase<0 or sale<0 or costs<0:
+            raise ValueError("purchase_cost, sale_proceeds and additional_costs cannot be negative.")
         result=sale-purchase-costs
         return {"operation":operation,"inputs":{"purchase_cost":str(purchase),"sale_proceeds":str(sale),"additional_costs":str(costs)},
           "formula":"gain or loss = sale proceeds − purchase cost − additional costs",
@@ -95,45 +97,4 @@ def calculate(payload):
           "total_interest":str(total_interest.quantize(CENT,rounding=ROUND_HALF_UP)),
           "total_payment":str(total_paid.quantize(CENT,rounding=ROUND_HALF_UP)),
           "amortisation_schedule":schedule,"assumptions":["Monthly reducing-balance method","Constant annual nominal rate divided by 12","No fees, insurance, penalties or rate resets"]}
-    if operation=="transaction_total":
-        quantity=D(payload.get("quantity"),"quantity")
-        unit_price=D(payload.get("unit_price"),"unit_price")
-        additional_costs=D(payload.get("additional_costs",0),"additional_costs")
-        if quantity<=0 or unit_price<0 or additional_costs<0:
-            raise ValueError("quantity must be positive; unit_price and additional_costs cannot be negative.")
-        subtotal=quantity*unit_price
-        total=subtotal+additional_costs
-        return {"operation":operation,"inputs":{"quantity":str(quantity),"unit_price":str(unit_price),"additional_costs":str(additional_costs)},
-          "formula":"total = quantity × unit price + explicitly entered additional costs",
-          "subtotal":str(subtotal.quantize(CENT,rounding=ROUND_HALF_UP)),
-          "total_consideration":str(total.quantize(CENT,rounding=ROUND_HALF_UP)),
-          "assumptions":["Taxes, stamp duty, brokerage and other costs are excluded unless entered as additional_costs."]}
-    if operation=="ownership_percentage":
-        owned=D(payload.get("shares_owned"),"shares_owned")
-        total_shares=D(payload.get("total_shares"),"total_shares")
-        if owned<0 or total_shares<=0 or owned>total_shares:
-            raise ValueError("shares_owned must be between zero and total_shares; total_shares must be positive.")
-        percentage=(owned/total_shares)*Decimal(100)
-        return {"operation":operation,"inputs":{"shares_owned":str(owned),"total_shares":str(total_shares)},
-          "formula":"ownership % = shares owned ÷ total shares × 100",
-          "ownership_percentage":str(percentage.quantize(Decimal("0.0001"),rounding=ROUND_HALF_UP))}
-    if operation=="equity_value":
-        shares=D(payload.get("shares"),"shares")
-        price=D(payload.get("price_per_share"),"price_per_share")
-        if shares<0 or price<0: raise ValueError("shares and price_per_share cannot be negative.")
-        value=shares*price
-        return {"operation":operation,"inputs":{"shares":str(shares),"price_per_share":str(price)},
-          "formula":"equity value = number of shares × price per share",
-          "equity_value":str(value.quantize(CENT,rounding=ROUND_HALF_UP)),
-          "assumptions":["This is arithmetic only; it is not a fair-value opinion."]}
-    if operation=="gain_loss":
-        purchase=D(payload.get("purchase_cost"),"purchase_cost")
-        sale=D(payload.get("sale_proceeds"),"sale_proceeds")
-        costs=D(payload.get("additional_costs",0),"additional_costs")
-        result=sale-purchase-costs
-        return {"operation":operation,"inputs":{"purchase_cost":str(purchase),"sale_proceeds":str(sale),"additional_costs":str(costs)},
-          "formula":"gain or loss = sale proceeds − purchase cost − additional costs",
-          "gain_or_loss":str(result.quantize(CENT,rounding=ROUND_HALF_UP)),
-          "classification":"gain" if result>=0 else "loss",
-          "assumptions":["Tax treatment and unentered transaction costs are excluded."]}
     raise ValueError("operation must be simple_interest, compound_interest, emi, transaction_total, ownership_percentage or equity_value or gain_loss.")
