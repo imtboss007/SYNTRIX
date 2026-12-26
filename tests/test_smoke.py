@@ -1,5 +1,5 @@
 from fastapi.testclient import TestClient
-from app.main import app, classify_document, detect_language_hint, extract_entities
+from app.main import app, classify_document, detect_language_hint, extract_entities, parse_financial_amounts
 
 client = TestClient(app)
 
@@ -86,3 +86,37 @@ def test_additional_script_hints():
     assert detect_language_hint("മലയാളം") == "ml"
     assert detect_language_hint("ગુજરાતી") == "gu"
     assert detect_language_hint("ਪੰਜਾਬੀ") == "pa"
+
+
+def test_financial_amount_normalization():
+    from decimal import Decimal
+    values = parse_financial_amounts("Loan principal INR 1.25 crore and interest ₹ 45,000")
+    assert len(values) == 2
+    principal = values[0]
+    assert principal["label"] == "loan_principal"
+    assert Decimal(principal["normalized_value"]) == Decimal("12500000.00")
+    assert values[1]["currency"] == "INR"
+
+def test_financial_reconciliation_flags_review_not_fact():
+    import hashlib
+    docs = []
+    for name, text in [
+        ("loan-a.txt", "Loan principal INR 10,00,000"),
+        ("loan-b.txt", "Loan principal INR 12,00,000")
+    ]:
+        payload = text.encode()
+        init = client.post("/api/uploads/init", json={
+            "filename": name, "size": len(payload),
+            "sha256": hashlib.sha256(payload).hexdigest(), "chunk_size": 262144
+        })
+        sid = init.json()["session_id"]
+        assert client.put(f"/api/uploads/{sid}/chunks/0", content=payload).status_code == 200
+        complete = client.post(f"/api/uploads/{sid}/complete")
+        assert complete.status_code == 200
+        docs.append(complete.json()["document_id"])
+    result = client.post("/api/analysis/financial-reconciliation", json={"document_ids": docs})
+    assert result.status_code == 200
+    data = result.json()
+    assert data["amount_candidate_count"] == 2
+    assert len(data["potential_conflicts"]) == 1
+    assert "not proof of contradiction" in data["potential_conflicts"][0]["warning"]
