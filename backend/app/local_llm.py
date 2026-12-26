@@ -57,7 +57,8 @@ def generate_expert_synopsis(evidence, template, model=None):
     for item in evidence:
         text=item.get("text","")
         row={k:item.get(k) for k in ("document_id","document","location","line","category","method")}
-        row["text"]=text
+        row["text"]=text[:12000]
+        row["source_text_truncated"]=len(text)>12000
         size=len(json.dumps(row,ensure_ascii=False))
         if used+size>65000:
             break
