@@ -55,7 +55,7 @@ async function exportSynopsis(button){ if(button){button.disabled=true;button.te
 async function exportPDF(button){
  button.disabled=true;const old=button.textContent;button.textContent='Preparing PDF…';
  try{
-  const r=await fetch('/api/reports/synopsis.pdf',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:document.getElementById('question').value.trim()||'Document Synopsis'})});
+  const r=await fetch('/api/reports/synopsis.pdf',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:document.getElementById('question').value.trim()||'Document Synopsis',template_id:document.getElementById('template').value})});
   if(!r.ok){const d=await r.json();throw Error(d.detail||'PDF export failed')}
   const blob=await r.blob(),url=URL.createObjectURL(blob),a=document.createElement('a');
   a.href=url;a.download='SYNTRIX-Document-Synopsis.pdf';document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);
