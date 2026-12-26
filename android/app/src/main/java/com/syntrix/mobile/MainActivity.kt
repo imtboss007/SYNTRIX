@@ -1,6 +1,7 @@
 package com.syntrix.mobile
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.app.DownloadManager
 import android.content.Context
 import android.content.Intent
@@ -15,6 +16,8 @@ import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.webkit.HttpAuthHandler
+import android.webkit.URLUtil
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -86,6 +89,34 @@ class MainActivity : Activity() {
                 val scheme = request.url.scheme
                 return scheme != "https" && scheme != "http"
             }
+
+            override fun onReceivedHttpAuthRequest(
+                view: WebView,
+                handler: HttpAuthHandler,
+                host: String,
+                realm: String
+            ) {
+                val user = EditText(this@MainActivity).apply { hint = "Username"; setSingleLine(true) }
+                val pass = EditText(this@MainActivity).apply {
+                    hint = "Password"
+                    setSingleLine(true)
+                    inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+                }
+                val fields = LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(48, 8, 48, 0)
+                    addView(user)
+                    addView(pass)
+                }
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("SYNTRIX server sign-in")
+                    .setMessage("$host · $realm")
+                    .setView(fields)
+                    .setPositiveButton("Sign in") { _, _ -> handler.proceed(user.text.toString(), pass.text.toString()) }
+                    .setNegativeButton("Cancel") { _, _ -> handler.cancel() }
+                    .setOnCancelListener { handler.cancel() }
+                    .show()
+            }
         }
         web.webChromeClient = object : WebChromeClient() {
             override fun onShowFileChooser(
@@ -113,7 +144,7 @@ class MainActivity : Activity() {
                     .setTitle("SYNTRIX report")
                     .setDescription("Downloading report")
                     .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                    .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "SYNTRIX-report")
+                    .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, URLUtil.guessFileName(downloadUrl, contentDisposition, mimeType))
                 (getSystemService(DOWNLOAD_SERVICE) as DownloadManager).enqueue(request)
             } catch (_: Exception) {
                 Toast.makeText(this, "Download could not be started.", Toast.LENGTH_LONG).show()
