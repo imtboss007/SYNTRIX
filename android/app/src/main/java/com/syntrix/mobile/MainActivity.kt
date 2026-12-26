@@ -18,7 +18,7 @@ import android.widget.Toast
 import androidx.webkit.WebViewAssetLoader
 import java.io.File
 import java.io.OutputStream
-import android.util.Base64
+import java.util.Base64
 
 class MainActivity : Activity() {
     private lateinit var web: WebView
@@ -31,7 +31,7 @@ class MainActivity : Activity() {
             try {
                 val safeName = fileName.replace(Regex("[^A-Za-z0-9._-]"), "_").take(120)
                 val base64 = dataUrl.substringAfter(",")
-                val bytes = Base64.decode(base64, Base64.DEFAULT)
+                val bytes = Base64.getDecoder().decode(base64)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     val values = ContentValues().apply {
                         put(MediaStore.Downloads.DISPLAY_NAME, safeName)

@@ -12,7 +12,7 @@ function createWindow() {
   });
   windowRef.once("ready-to-show", () => windowRef.show());
   windowRef.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https?:\\/\\//i.test(url)) shell.openExternal(url);
+    if (url.startsWith("https://") || url.startsWith("http://")) shell.openExternal(url);
     return { action: "deny" };
   });
   windowRef.webContents.on("will-navigate", (event, url) => {
