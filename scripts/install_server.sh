@@ -9,11 +9,11 @@ if [[ -z "${SYNTRIX_PASSWORD_HASH:-}" ]]; then
   password="$(python3 -c 'import secrets; print(secrets.token_urlsafe(18))')"
   hash="$(docker run --rm caddy:2 caddy hash-password --plaintext "$password")"
   printf '\nSYNTRIX_PASSWORD_HASH=%s\n' "$hash" >> .env
-  echo "Username: admin"; echo "Password (save this now): $password"
+  echo "Username: ${SYNTRIX_USERNAME:-admin}"; echo "Password (save this now): $password"
 fi
 docker compose build api
 docker compose up -d ollama
 docker compose --profile model-setup run --rm model-init
 docker compose up -d api caddy
 docker compose ps
-echo "SYNTRIX is available at http://${SYNTRIX_DOMAIN:-localhost}; configure DNS for automatic HTTPS."
+echo "SYNTRIX gateway configured for ${SYNTRIX_DOMAIN:-localhost}. Use HTTPS when a public DNS name and ports 80/443 are configured; localhost uses HTTP."
