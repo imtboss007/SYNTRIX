@@ -118,3 +118,11 @@ def test_multilingual_specialist_matching():
     assert checks["principal"]=="evidence_found"
     assert checks["interest rate"]=="evidence_found"
     assert checks["repayment / EMI"]=="evidence_found"
+
+
+def test_property_value_and_roi_calculations():
+    value=calculate({"operation":"property_value","area":"1200","rate_per_unit":"5000","additional_costs":"100000"})
+    assert value["area_value"]=="6000000.00"
+    assert value["total_with_entered_costs"]=="6100000.00"
+    roi=calculate({"operation":"roi_percent","investment":"100000","gain":"15000"})
+    assert roi["roi_percentage"]=="15.0000"
