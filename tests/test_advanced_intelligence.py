@@ -71,3 +71,22 @@ def test_transaction_and_equity_calculations():
     assert ownership["ownership_percentage"]=="25.0000"
     value=calculate({"operation":"equity_value","shares":"100","price_per_share":"12.5"})
     assert value["equity_value"]=="1250.00"
+
+
+def test_template_specific_section_composition():
+    from app.templates import build_template_sections
+    evidence=[
+      {"document":"loan.pdf","location":"Page 2","line":4,"text":"Loan principal INR 2 crore","dates":[],"amounts":["INR 2 crore"]},
+      {"document":"loan.pdf","location":"Page 3","line":8,"text":"Interest rate 12 percent EMI repayment","dates":[],"amounts":[]}
+    ]
+    sections=build_template_sections("loan_banking",evidence)
+    labels={x["label"]:x["status"] for x in sections}
+    assert labels["Facility and loan summary"]=="evidence_found"
+    assert labels["Interest and repayment"]=="evidence_found"
+
+def test_calculator_transaction_without_loan_fields():
+    result=calculate({"operation":"transaction_total","quantity":"2","unit_price":"1000"})
+    assert result["total_consideration"]=="2000.00"
+
+def test_english_fallback_language_hint():
+    assert detect_language("Agreement dated 31 December 2024")["code"]=="en"
