@@ -7,7 +7,7 @@ RUN pip install -r backend/requirements.txt && pip install -r backend/requiremen
 COPY backend ./backend
 COPY frontend ./frontend
 COPY scripts ./scripts
-RUN mkdir -p /opt/syntrix/data /opt/syntrix/data/reports && useradd --create-home --uid 10001 syntrix && chown -R syntrix:syntrix /opt/syntrix
+RUN mkdir -p /opt/syntrix/data /opt/syntrix/data/reports /home/syntrix/.local/share/argos-translate && useradd --create-home --uid 10001 syntrix && chown -R syntrix:syntrix /opt/syntrix /home/syntrix
 ENV PYTHONPATH=/opt/syntrix/backend
 USER syntrix
 EXPOSE 8000
