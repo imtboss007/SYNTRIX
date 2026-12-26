@@ -108,3 +108,13 @@ def test_document_translation_preserves_original_for_same_language():
     response=client.post(f"/api/documents/{doc_id}/translate",json={"source":"auto","target":"ta"})
     assert response.status_code==200
     assert response.json()["translated_chunks"][0]["translated_text"]=="தமிழ் ஆவணம்"
+
+
+def test_multilingual_specialist_matching():
+    doc={"id":"ta1","filename":"கடன்.txt","category":"loan_banking","chunks":[
+      {"location":"Page 1","text":"கடன் மற்றும் வட்டி; தவணை செலுத்துதல்","method":"text"}]}
+    result=analyse_specialists([doc])
+    checks={x["item"]:x["status"] for x in result["results"][0]["checks"]}
+    assert checks["principal"]=="evidence_found"
+    assert checks["interest rate"]=="evidence_found"
+    assert checks["repayment / EMI"]=="evidence_found"
