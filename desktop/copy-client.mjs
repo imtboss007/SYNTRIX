@@ -1,0 +1,10 @@
+import { cp, mkdir, rm } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+const here = path.dirname(fileURLToPath(import.meta.url));
+const source = path.resolve(here, "../client/dist");
+const target = path.join(here, "app");
+await rm(target, { recursive: true, force: true });
+await mkdir(target, { recursive: true });
+await cp(source, target, { recursive: true });
+console.log("Packaged standalone SYNTRIX client into desktop/app");
