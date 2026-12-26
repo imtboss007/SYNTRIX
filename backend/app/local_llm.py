@@ -26,7 +26,12 @@ def _validate_citations(report, evidence):
                 if not isinstance(cite,dict):
                     rejected.append(cite)
                     continue
-                key=(cite.get("document_id"),cite.get("location"),cite.get("line"))
+                try:
+                    key=(cite.get("document_id"),cite.get("location"),int(cite.get("line")))
+                except (TypeError,ValueError):
+                    rejected.append(cite)
+                    invalid.append(cite)
+                    continue
                 if key in known:
                     accepted.append(cite)
                     valid+=1
