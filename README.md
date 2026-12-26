@@ -35,6 +35,12 @@ Open http://127.0.0.1:8000
 
 Copy `.env.example` into your local environment configuration and set the variables in your shell/service manager. The defaults reserve up to 1 GiB total workspace storage. PDF Unicode fonts and Tesseract language data are optional host-level assets.
 
+## Optional local expert model
+
+SYNTRIX can use a locally running Ollama model for a narrative expert-style synopsis without sending documents to a hosted API. Install Ollama on the same machine, pull a model such as qwen2.5:7b, and set SYNTRIX_OLLAMA_MODEL if you choose a different model. The model must support JSON-style output for the structured synopsis route. Use the Generate expert synopsis (local AI) action in Synopsis Studio or call POST /api/synopsis/expert.
+
+The prompt requires evidence-only claims, separate facts/calculations/assumptions, and source references. SYNTRIX checks returned citation coordinates against extracted evidence, but this is not a guarantee that the model's interpretation is correct. Human review remains required. If Ollama is not running, deterministic evidence synopsis and exports remain available.
+
 ## Optional multilingual tooling
 
 Install the optional language packages with `pip install -r requirements-language.txt` from the `backend` directory (or `pip install -r backend/requirements-language.txt` from the repository root). Lingua improves offline language identification. Argos Translate runs offline only after the required source/target language model packages have been installed locally; model packages are not bundled with SYNTRIX. The core application remains usable without these optional packages.
@@ -54,6 +60,7 @@ Install Python dependencies with `pip install -r requirements-ocr.txt`, then ins
 - `GET /api/search?q=...`
 - `POST /api/synopsis` with `{"question":"..." }` (evidence retrieval)
 - `POST /api/synopsis/structured` (source register, evidence excerpts, figure/date candidates and repeated-value review)
+- `POST /api/synopsis/expert` (optional local Ollama synopsis with source-reference validation)
 - `POST /api/reports/synopsis.docx` (professionally formatted, editable DOCX export)
 - `POST /api/reports/synopsis.pdf` (paginated PDF export with source tables and category chart)
 - `POST /api/analysis/financial-reconciliation` (currency-aware INR amount normalization and evidence-linked potential conflict review)
