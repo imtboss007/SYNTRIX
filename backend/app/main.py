@@ -488,6 +488,7 @@ def build_synopsis(document_ids=None, title="Document Synopsis", template_id="pr
             "Pattern-extracted amounts and dates are candidates and may include false positives.",
             "Repeated values are surfaced for review, not automatically resolved."
         ],
+        "specialist_analysis": analyse_specialists([r for r in selected if r.get("status") in {"processed","no_text_extracted"}]),
         "sources": [{"id":r["id"],"filename":r["filename"],"category":r["category"],"language_hint":r["language_hint"],"status":r["status"]} for r in selected]
     }
 
@@ -538,7 +539,15 @@ def make_synopsis_docx(report: dict, path: Path):
     for source in report["sources"]:
         cells=table.add_row().cells
         for cell,text in zip(cells,[source["filename"],source["category"],source["language_hint"],source["status"]]): cell.text=str(text)
-    doc.add_heading("3. Extracted financial figures",level=1)
+    doc.add_heading("3. Specialist checklist review",level=1)
+    for specialist in report.get("specialist_analysis",{}).get("results",[]):
+        doc.add_heading(specialist["specialist"],level=2)
+        for check in specialist["checks"]:
+            p=doc.add_paragraph(style="List Bullet")
+            p.add_run(check["item"]+" — "+check["status"]).bold=True
+            for evidence in check["evidence"][:5]:
+                doc.add_paragraph(f'{evidence["document"]} | {evidence["location"]} | line {evidence["line"]}: {evidence["text"]}',style="List Bullet 2")
+    doc.add_heading("4. Extracted financial figures",level=1)
     if report["financial_figures"]:
         table=doc.add_table(rows=1,cols=3); table.style="Light Shading Accent 1"
         for cell,text in zip(table.rows[0].cells,["Extracted value","Source","Location / line"]): cell.text=text
