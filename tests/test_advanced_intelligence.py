@@ -140,3 +140,20 @@ def test_local_llm_citation_validation():
     assert result["valid"]==1
     assert result["invalid"]==1
     assert report["facts"][0]["citation_validation"]=="partial_or_missing"
+
+
+def test_local_llm_rejects_remote_document_endpoint(monkeypatch):
+    from app.local_llm import generate_expert_synopsis
+    monkeypatch.setenv("SYNTRIX_OLLAMA_URL","https://remote.example/api")
+    try:
+        generate_expert_synopsis([{"document_id":"d","document":"x","location":"Page 1","line":1,"text":"fact"}],{"id":"professional","name":"Professional"})
+        assert False
+    except RuntimeError as exc:
+        assert "loopback" in str(exc)
+
+def test_executive_summary_citations_are_validated():
+    from app.local_llm import _validate_citations
+    evidence=[{"document_id":"d1","location":"Page 1","line":1}]
+    report={"executive_summary":[{"claim":"A fact","citations":[{"document_id":"d1","location":"Page 1","line":1}]}]}
+    result=_validate_citations(report,evidence)
+    assert result["valid"]==1
