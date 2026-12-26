@@ -35,3 +35,30 @@ def test_specialist_reports_missing_as_not_found():
     checks={x["item"]:x["status"] for x in result["results"][0]["checks"]}
     assert checks["principal"] == "evidence_found"
     assert checks["interest rate"] == "not_found"
+
+
+def test_api_templates_and_calculation():
+    from app.main import app
+    from fastapi.testclient import TestClient
+    client=TestClient(app)
+    templates=client.get("/api/templates")
+    assert templates.status_code==200
+    assert {x["id"] for x in templates.json()["templates"]} >= {"professional","loan_banking","property","legal","equity","financial"}
+    response=client.post("/api/analysis/calculate",json={
+        "operation":"simple_interest","principal":"100000","annual_rate_percent":"12","months":12})
+    assert response.status_code==200
+    assert response.json()["result"]["interest"]=="12000.00"
+
+def test_api_language_detection():
+    from app.main import app
+    from fastapi.testclient import TestClient
+    response=TestClient(app).post("/api/languages/detect",json={"text":"தமிழ் ஆவணம்"})
+    assert response.status_code==200
+    assert response.json()["code"]=="ta"
+
+def test_invalid_calculation_is_rejected():
+    from app.main import app
+    from fastapi.testclient import TestClient
+    response=TestClient(app).post("/api/analysis/calculate",json={
+        "operation":"emi","principal":"-1","annual_rate_percent":"12","months":12})
+    assert response.status_code==400
