@@ -50,8 +50,8 @@ def generate_expert_synopsis(evidence, template, model=None):
         raise ValueError("No extracted evidence is available for expert synopsis generation.")
     model=model or os.getenv("SYNTRIX_OLLAMA_MODEL","qwen2.5:7b")
     base=os.getenv("SYNTRIX_OLLAMA_URL","http://127.0.0.1:11434").rstrip("/")
-    if urlparse(base).hostname not in {"127.0.0.1","localhost","::1"}:
-        raise RuntimeError("SYNTRIX only sends document context to a loopback Ollama server. Remote model endpoints are blocked.")
+    if urlparse(base).hostname not in {"127.0.0.1","localhost","::1","ollama"}:
+        raise RuntimeError("SYNTRIX only sends document context to a loopback Ollama server or the private Docker Compose service named ollama. Remote model endpoints are blocked.")
     bounded=[]
     used=0
     for item in evidence:
