@@ -13,7 +13,7 @@ SYNTRIX is a server-hosted, evidence-oriented document intelligence and synopsis
 - Optional local Tesseract OCR for images and scanned PDF pages.
 - Heuristic document classification (loan/banking, property, equity, legal, financial, identity, general).
 - Unicode-script language identification with optional Lingua language confidence for supported languages.
-- Optional local Argos Translate integration; translation models must be installed on the host and no hosted API is used.
+- Optional Argos Translate integration; server deployment attempts to provision configured offline language pairs, and no hosted API is used.
 - Candidate extraction for dates, currency amounts, emails and phone-like strings.
 - Table extraction endpoints with sheet/table location context; spreadsheet extraction retains cell-coordinate markers.
 - Source-aware evidence retrieval and exact-text search.
@@ -70,7 +70,7 @@ The prompt requires evidence-only claims, separate facts/calculations/assumption
 
 ## Optional multilingual tooling
 
-Install the optional language packages with `pip install -r requirements-language.txt` from the `backend` directory (or `pip install -r backend/requirements-language.txt` from the repository root). Lingua improves offline language identification. Argos Translate runs offline only after the required source/target language model packages have been installed locally; model packages are not bundled with SYNTRIX. The core application remains usable without these optional packages.
+Install the optional language packages with `pip install -r requirements-language.txt` from the `backend` directory (or `pip install -r backend/requirements-language.txt` from the repository root). Lingua improves offline language identification. Argos Translate runs offline only when the required source/target language-pair models are available. The server installer attempts to download configured pairs; unavailable pairs are skipped and logged. Model packages are not bundled with the source repository. The core application remains usable without these optional packages.
 
 ## Optional OCR
 Install Python dependencies with `pip install -r requirements-ocr.txt`, then install the Tesseract system binary and required language data. Example language codes: `eng`, `hin`, `tam`, `kan`. Upload accepts `ocr_languages`, e.g. `eng+hin`.
