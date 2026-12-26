@@ -37,7 +37,7 @@ Copy `.env.example` into your local environment configuration and set the variab
 
 ## Optional local expert model
 
-SYNTRIX can use a locally running Ollama model for a narrative expert-style synopsis without sending documents to a hosted API. Install Ollama on the same machine, pull a model such as qwen2.5:7b, and set SYNTRIX_OLLAMA_MODEL if you choose a different model. The model must support JSON-style output for the structured synopsis route. Use the Generate expert synopsis (local AI) action in Synopsis Studio or call POST /api/synopsis/expert.
+SYNTRIX can use a locally running Ollama model for a narrative expert-style synopsis without sending documents to a hosted API. The repository includes `docker-compose.ollama.yml` and setup scripts (`scripts/setup_local_ollama.sh` or `scripts/setup_local_ollama.ps1`) to start a loopback-only Ollama container and pull the default Qwen model. Install Ollama on the same machine, pull a model such as qwen2.5:7b, and set SYNTRIX_OLLAMA_MODEL if you choose a different model. The model must support JSON-style output for the structured synopsis route. Use the Generate expert synopsis (local AI) action in Synopsis Studio or call POST /api/synopsis/expert.
 
 The prompt requires evidence-only claims, separate facts/calculations/assumptions, and source references. SYNTRIX checks returned citation coordinates against extracted evidence, but this is not a guarantee that the model's interpretation is correct. Human review remains required. If Ollama is not running, deterministic evidence synopsis and exports remain available.
 
