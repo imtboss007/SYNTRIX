@@ -665,3 +665,15 @@ def financial_reconciliation(payload: dict):
     if ids is not None and (not isinstance(ids,list) or any(x not in records for x in ids)):
         raise HTTPException(400,"document_ids must be a list of existing document IDs.")
     return reconcile_financial_evidence(ids)
+
+@app.post("/api/reports/synopsis.pdf")
+def export_synopsis_pdf(payload: dict):
+    from app.reporting import make_synopsis_pdf
+    ids=payload.get("document_ids")
+    if ids is not None and (not isinstance(ids,list) or any(x not in records for x in ids)):
+        raise HTTPException(400,"document_ids must be a list of existing document IDs.")
+    report=build_synopsis(ids,str(payload.get("title","Document Synopsis")))
+    report_id=str(uuid.uuid4())
+    path=REPORTS/f"syntrix-synopsis-{report_id}.pdf"
+    make_synopsis_pdf(report,path)
+    return FileResponse(path,media_type="application/pdf",filename="SYNTRIX-Document-Synopsis.pdf")
