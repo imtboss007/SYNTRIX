@@ -3,7 +3,7 @@ from fastapi import FastAPI, UploadFile, File, HTTPException, Request, Backgroun
 from fastapi.responses import HTMLResponse, FileResponse
 from pathlib import Path
 from datetime import datetime, timezone
-import hashlib, re, uuid, sqlite3, json, shutil, threading
+import hashlib, re, uuid, sqlite3, json, shutil, threading, os
 from decimal import Decimal, InvalidOperation
 from app.language import detect_language as identify_language
 from app.specialists import analyse_specialists
@@ -17,7 +17,8 @@ DB_PATH = DATA / "syntrix.sqlite3"
 app = FastAPI(title="SYNTRIX", version="0.6.0")
 records: dict[str, dict] = {}
 ALLOWED = {".pdf", ".docx", ".xlsx", ".txt", ".csv", ".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp"}
-MAX_FILE_BYTES = 1024 * 1024 * 1024  # configurable 1 GiB per-file guard; not a promise of processing speed
+MAX_FILE_BYTES = int(os.getenv("SYNTRIX_MAX_FILE_BYTES", str(1024 * 1024 * 1024)))
+MAX_WORKSPACE_BYTES = int(os.getenv("SYNTRIX_MAX_WORKSPACE_BYTES", str(1024 * 1024 * 1024)))
 
 def connect():
     db = sqlite3.connect(DB_PATH)
@@ -66,6 +67,15 @@ def persist(rec: dict):
            rec["status"],rec["ocr_languages"],json.dumps(rec["chunks"],ensure_ascii=False),
            rec["category"],rec["language_hint"],json.dumps({**rec["entities"], "__classification_scores": rec.get("classification_scores", {}), **({"__processing_error": rec["processing_error"]} if rec.get("processing_error") else {})},ensure_ascii=False)))
         db.commit()
+
+def workspace_reserved_bytes():
+    total=sum(int(r.get("bytes",0)) for r in records.values())
+    try:
+        with connect() as db:
+            pending=db.execute("SELECT COALESCE(SUM(expected_size),0) FROM upload_sessions WHERE status='uploading'").fetchone()[0]
+        return total+int(pending or 0)
+    except sqlite3.Error:
+        return total
 
 def ocr_image(image, languages: str = "eng"):
     try:
@@ -180,7 +190,9 @@ async def upload(files: list[UploadFile] = File(...), ocr_languages: str = "eng"
                     if not block: break
                     size += len(block)
                     if size > MAX_FILE_BYTES:
-                        raise HTTPException(413, "File exceeds the configured 1 GiB per-file limit.")
+                        raise HTTPException(413, "File exceeds the configured per-file limit.")
+                    if workspace_reserved_bytes()+size > MAX_WORKSPACE_BYTES:
+                        raise HTTPException(413, "Total workspace storage limit would be exceeded.")
                     digest.update(block)
                     target.write(block)
             if size == 0:
@@ -312,6 +324,8 @@ def init_upload(payload: dict):
     expected_sha=payload.get("sha256")
     if expected_sha and not re.fullmatch(r"[a-fA-F0-9]{64}",str(expected_sha)):
         raise HTTPException(400,"sha256 must be a 64-character hexadecimal digest.")
+    if workspace_reserved_bytes()+size > MAX_WORKSPACE_BYTES:
+        raise HTTPException(413,"Workspace storage reservation would exceed the configured total workspace limit.")
     sid=str(uuid.uuid4())
     session={"id":sid,"filename":Path(filename).name,"suffix":suffix,"expected_size":size,
       "expected_sha256":expected_sha.lower() if expected_sha else None,"chunk_size":chunk_size,
