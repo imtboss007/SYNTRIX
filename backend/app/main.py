@@ -9,7 +9,7 @@ BASE = Path(__file__).resolve().parents[2]
 DATA = BASE / "data"
 DATA.mkdir(exist_ok=True)
 DB_PATH = DATA / "syntrix.sqlite3"
-app = FastAPI(title="SYNTRIX", version="0.3.0")
+app = FastAPI(title="SYNTRIX", version="0.4.0")
 records: dict[str, dict] = {}
 ALLOWED = {".pdf", ".docx", ".xlsx", ".txt", ".csv", ".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp"}
 MAX_FILE_BYTES = 1024 * 1024 * 1024  # configurable 1 GiB per-file guard; not a promise of processing speed
@@ -40,6 +40,9 @@ def init_db():
             rec = dict(row)
             rec["chunks"] = json.loads(rec.pop("chunks_json"))
             rec["entities"] = json.loads(rec.pop("entities_json"))
+            rec["classification_scores"] = rec["entities"].pop("__classification_scores", {})
+            if "__processing_error" in rec["entities"]:
+                rec["processing_error"] = rec["entities"].pop("__processing_error")
             records[rec["id"]] = rec
 
 init_db()
@@ -51,7 +54,7 @@ def persist(rec: dict):
           VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
           (rec["id"],rec["filename"],rec["type"],rec["bytes"],rec["sha256"],rec["uploaded_at"],
            rec["status"],rec["ocr_languages"],json.dumps(rec["chunks"],ensure_ascii=False),
-           rec["category"],rec["language_hint"],json.dumps({**rec["entities"], "__classification_scores": rec.get("classification_scores", {})},ensure_ascii=False)))
+           rec["category"],rec["language_hint"],json.dumps({**rec["entities"], "__classification_scores": rec.get("classification_scores", {}), **({"__processing_error": rec["processing_error"]} if rec.get("processing_error") else {})},ensure_ascii=False)))
         db.commit()
 
 def ocr_image(image, languages: str = "eng"):
@@ -154,7 +157,7 @@ def home():
 
 @app.get("/api/health")
 def health():
-    return {"status":"ok","product":"SYNTRIX","version":"0.3.0","database":"sqlite"}
+    return {"status":"ok","product":"SYNTRIX","version":"0.4.0","database":"sqlite"}
 
 @app.post("/api/upload")
 async def upload(files: list[UploadFile] = File(...), ocr_languages: str = "eng"):
