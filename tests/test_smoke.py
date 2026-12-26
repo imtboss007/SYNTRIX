@@ -57,3 +57,32 @@ def test_resumable_upload_round_trip():
     assert detail.status_code == 200
     assert detail.json()["status"] == "processed"
     assert "SYNTRIX evidence test" in detail.json()["chunks"][0]["text"]
+
+
+def test_structured_synopsis_and_docx_export():
+    payload = b"Loan amount INR 2500000 approved on 2025-04-10. Repayment starts 2025-05-10."
+    import hashlib
+    init = client.post("/api/uploads/init", json={
+        "filename": "loan-terms.txt", "size": len(payload),
+        "sha256": hashlib.sha256(payload).hexdigest(), "chunk_size": 262144
+    })
+    session_id = init.json()["session_id"]
+    assert client.put(f"/api/uploads/{session_id}/chunks/0", content=payload).status_code == 200
+    complete = client.post(f"/api/uploads/{session_id}/complete")
+    assert complete.status_code == 200
+    doc_id = complete.json()["document_id"]
+    report = client.post("/api/synopsis/structured", json={"document_ids":[doc_id]})
+    assert report.status_code == 200
+    data = report.json()
+    assert data["document_count"] == 1
+    assert data["financial_figures"]
+    assert data["timeline_candidates"]
+    exported = client.post("/api/reports/synopsis.docx", json={"document_ids":[doc_id]})
+    assert exported.status_code == 200
+    assert exported.headers["content-type"].startswith("application/vnd.openxmlformats")
+    assert exported.content[:2] == b"PK"
+
+def test_additional_script_hints():
+    assert detect_language_hint("മലയാളം") == "ml"
+    assert detect_language_hint("ગુજરાતી") == "gu"
+    assert detect_language_hint("ਪੰਜਾਬੀ") == "pa"
