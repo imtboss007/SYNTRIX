@@ -458,6 +458,7 @@ def build_synopsis(document_ids=None, title="Document Synopsis"):
         ],
         "key_evidence": evidence[:1000],
         "financial_figures": [{"value":k,"references":[{"document":x["document"],"location":x["location"],"line":x["line"]} for x in v]} for k,v in amount_map.items()],
+        "financial_reconciliation": reconcile_financial_evidence(document_ids),
         "timeline_candidates": [{"date":k,"references":[{"document":x["document"],"location":x["location"],"line":x["line"],"text":x["text"]} for x in v]} for k,v in date_map.items()],
         "repeated_values": {
             "amounts_repeated_across_evidence": [{"value":k,"references":[{"document":x["document"],"location":x["location"],"line":x["line"]} for x in v]} for k,v in repeated_amounts.items()],
