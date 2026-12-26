@@ -420,7 +420,7 @@ REPORTS = DATA / "reports"
 REPORTS.mkdir(exist_ok=True)
 
 def build_synopsis(document_ids=None, title="Document Synopsis"):
-    selected = [r for r in records.values() if not document_ids or r["id"] in set(document_ids)]
+    selected = [r for r in records.values() if document_ids is None or r["id"] in set(document_ids)]
     evidence = []
     for rec in selected:
         for chunk in rec.get("chunks", []):
