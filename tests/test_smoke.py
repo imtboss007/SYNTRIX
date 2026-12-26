@@ -57,6 +57,9 @@ def test_resumable_upload_round_trip():
     assert detail.status_code == 200
     assert detail.json()["status"] == "processed"
     assert "SYNTRIX evidence test" in detail.json()["chunks"][0]["text"]
+    job = client.get(f"/api/jobs/{doc_id}")
+    assert job.status_code == 200
+    assert job.json()["status"] == "completed"
 
 
 def test_structured_synopsis_and_docx_export():
@@ -138,3 +141,12 @@ def test_professional_pdf_export():
     assert response.status_code == 200
     assert response.headers["content-type"] == "application/pdf"
     assert response.content.startswith(b"%PDF")
+
+
+def test_csv_cell_provenance(tmp_path):
+    from app.main import extract_text
+    path=tmp_path/"ledger.csv"
+    path.write_text("Date,Description,Amount\n2025-01-01,Loan principal,INR 100000\n",encoding="utf-8")
+    chunks=extract_text(path,".csv")
+    assert chunks[0]["cell_references"] is True
+    assert "R2C3=INR 100000" in chunks[0]["text"]
