@@ -2,6 +2,13 @@
 import re
 
 SPECIALISTS = {
+ "general": {
+  "name":"Document Intake Specialist","checks":[
+   ("dates and chronology",r"dated|date|\d{1,2}[/-]\d{1,2}[/-]\d{2,4}|\d{4}-\d{2}-\d{2}"),
+   ("amounts and quantities",r"₹|inr|rs\.?|usd|\$|amount|quantity|total"),
+   ("parties and entities",r"between|party|company|bank|buyer|seller|borrower|lender"),
+   ("obligations and actions",r"shall|must|agreed|undertakes|payment|deliver|repay")
+  ]},
  "loan_banking": {
   "name":"Loan & Banking Specialist","checks":[
    ("principal",r"principal|loan amount|facility amount|sanctioned amount"),
@@ -60,8 +67,8 @@ def analyse_specialists(documents):
                       "category":doc.get("category","general"),"location":chunk.get("location","Unknown"),
                       "line":index,"text":line.strip()})
     categories={d.get("category","general") for d in documents}
-    selected=[c for c in categories if c in SPECIALISTS]
-    if not selected: selected=["financial","legal","property","loan_banking","equity"]
+    selected=sorted(c for c in categories if c in SPECIALISTS)
+    if not selected: selected=["general"]
     output=[]
     for category in selected:
         spec=SPECIALISTS[category]
