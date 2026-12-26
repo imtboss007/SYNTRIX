@@ -5,12 +5,14 @@ SYNTRIX is a local-first, evidence-oriented document intelligence and synopsis p
 
 ## Current foundation
 - Multi-file intake for PDF, DOCX, XLSX, CSV, TXT and common image formats.
-- Chunked file writing to disk with SHA-256 integrity and duplicate detection.
+- Direct multi-file intake plus resumable chunk-upload sessions with SHA-256 integrity checks and duplicate detection.
+- Background document extraction scheduled after resumable upload completion (in-process FastAPI background task).
 - SQLite metadata and extracted-text persistence across application restarts.
 - Native PDF, DOCX, XLSX and text extraction.
 - Optional local Tesseract OCR for images and scanned PDF pages.
 - Heuristic document classification (loan/banking, property, equity, legal, financial, identity, general).
 - Script-based language hints and candidate extraction for dates, currency amounts, emails and phone-like strings.
+- Table extraction endpoints with sheet/table location context; spreadsheet extraction retains cell-coordinate markers.
 - Source-aware evidence retrieval and exact-text search.
 - No external AI API, cloud upload, telemetry or web verification.
 
@@ -31,6 +33,8 @@ Install Python dependencies with `pip install -r requirements-ocr.txt`, then ins
 ## API
 - `GET /api/health`
 - `POST /api/upload` (multipart files; optional ocr_languages)
+- `POST /api/uploads/init`, `PUT /api/uploads/{session_id}/chunks/{index}`, `POST /api/uploads/{session_id}/complete`, `GET /api/uploads/{session_id}`
+- `GET /api/documents/{id}/tables`
 - `GET /api/documents`
 - `GET /api/documents/{id}`
 - `GET /api/documents/{id}/analysis`
@@ -39,7 +43,7 @@ Install Python dependencies with `pip install -r requirements-ocr.txt`, then ins
 - `POST /api/synopsis` with `{"question":"..." }`
 
 ## Limitations
-This remains an early MVP. The 1 GiB per-file guard is not a guarantee that any machine can process a 1 GiB document quickly or successfully. Upload chunks are written to disk, but uploads are not yet resumable and extraction is synchronous. OCR requires locally installed Tesseract language packs. Script-based language hints are not full language identification. Entity extraction uses conservative regular expressions and can produce false positives or miss values. Classification is heuristic, not an expert decision. The synopsis endpoint retrieves evidence; it does not make professional legal, financial or valuation conclusions.
+This remains an early MVP. The 1 GiB per-file guard is not a guarantee that any machine can process a 1 GiB document quickly or successfully. Upload chunks are written to disk, but the resumable upload path is implemented, while the legacy multipart endpoint remains synchronous. Background processing currently uses in-process FastAPI tasks, not a durable distributed queue; a process crash can interrupt active processing. Full multilingual language identification and translation are not yet implemented. OCR requires locally installed Tesseract language packs. Script-based language hints are not full language identification. Entity extraction uses conservative regular expressions and can produce false positives or miss values. Classification is heuristic, not an expert decision. The synopsis endpoint retrieves evidence; it does not make professional legal, financial or valuation conclusions.
 
 ## Integrity principles
 - No fabricated facts, figures or references.
