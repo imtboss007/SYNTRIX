@@ -8,7 +8,7 @@ set -a; source .env; set +a
 if [[ -z "${SYNTRIX_PASSWORD_HASH:-}" ]]; then
   password="$(python3 -c 'import secrets; print(secrets.token_urlsafe(18))')"
   hash="$(docker run --rm caddy:2 caddy hash-password --plaintext "$password")"
-  printf '\nSYNTRIX_USERNAME=admin\nSYNTRIX_PASSWORD_HASH=%s\nSYNTRIX_OLLAMA_MODEL=qwen2.5:3b\nSYNTRIX_MAX_FILE_BYTES=1073741824\nSYNTRIX_MAX_WORKSPACE_BYTES=1073741824\n' "$hash" >> .env
+  printf '\nSYNTRIX_PASSWORD_HASH=%s\n' "$hash" >> .env
   echo "Username: admin"; echo "Password (save this now): $password"
 fi
 docker compose build api
