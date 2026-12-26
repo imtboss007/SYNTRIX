@@ -45,7 +45,7 @@ def persist(rec: dict):
           VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
           (rec["id"],rec["filename"],rec["type"],rec["bytes"],rec["sha256"],rec["uploaded_at"],
            rec["status"],rec["ocr_languages"],json.dumps(rec["chunks"],ensure_ascii=False),
-           rec["category"],rec["language_hint"],json.dumps(rec["entities"],ensure_ascii=False)))
+           rec["category"],rec["language_hint"],json.dumps({**rec["entities"], "__classification_scores": rec.get("classification_scores", {})},ensure_ascii=False)))
         db.commit()
 
 def ocr_image(image, languages: str = "eng"):
