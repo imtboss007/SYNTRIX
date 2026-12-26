@@ -7,13 +7,19 @@ SYNTRIX is a local-first, evidence-oriented document intelligence and synopsis p
 - Multi-file intake for PDF, DOCX, XLSX, CSV, TXT and common image formats.
 - Direct multi-file intake plus resumable chunk-upload sessions with SHA-256 integrity checks and duplicate detection.
 - Background document extraction scheduled after resumable upload completion (in-process FastAPI background task).
-- SQLite metadata and extracted-text persistence across application restarts.
+- SQLite metadata, extracted-text persistence and a recoverable processing-job ledger across application restarts.
+- Configurable 1 GiB total workspace reservation by default (`SYNTRIX_MAX_WORKSPACE_BYTES`); per-file limit is configurable with `SYNTRIX_MAX_FILE_BYTES`.
 - Native PDF, DOCX, XLSX and text extraction.
 - Optional local Tesseract OCR for images and scanned PDF pages.
 - Heuristic document classification (loan/banking, property, equity, legal, financial, identity, general).
-- Script-based language hints and candidate extraction for dates, currency amounts, emails and phone-like strings.
+- Unicode-script language identification with optional Lingua language confidence for supported languages.
+- Optional local Argos Translate integration; translation models must be installed on the host and no hosted API is used.
+- Candidate extraction for dates, currency amounts, emails and phone-like strings.
 - Table extraction endpoints with sheet/table location context; spreadsheet extraction retains cell-coordinate markers.
 - Source-aware evidence retrieval and exact-text search.
+- Domain specialist checklists for loan/banking, property, equity, legal and financial documents.
+- Explicit-input simple-interest, compound-interest and EMI calculations with amortisation schedule output.
+- Six report template profiles with distinct section plans and theme colours.
 - No external AI API, cloud upload, telemetry or web verification.
 
 ## Run locally
@@ -26,6 +32,10 @@ pip install -r requirements.txt
 uvicorn app.main:app --reload
 ```
 Open http://127.0.0.1:8000
+
+## Optional multilingual tooling
+
+Install the optional language packages with `pip install -r requirements-language.txt` from the `backend` directory (or `pip install -r backend/requirements-language.txt` from the repository root). Lingua improves offline language identification. Argos Translate runs offline only after the required source/target language model packages have been installed locally; model packages are not bundled with SYNTRIX. The core application remains usable without these optional packages.
 
 ## Optional OCR
 Install Python dependencies with `pip install -r requirements-ocr.txt`, then install the Tesseract system binary and required language data. Example language codes: `eng`, `hin`, `tam`, `kan`. Upload accepts `ocr_languages`, e.g. `eng+hin`.
@@ -45,9 +55,15 @@ Install Python dependencies with `pip install -r requirements-ocr.txt`, then ins
 - `POST /api/reports/synopsis.docx` (professionally formatted, editable DOCX export)
 - `POST /api/reports/synopsis.pdf` (paginated PDF export with source tables and category chart)
 - `POST /api/analysis/financial-reconciliation` (currency-aware INR amount normalization and evidence-linked potential conflict review)
+- `POST /api/analysis/specialists` (domain checklist evidence review)
+- `POST /api/analysis/calculate` (simple interest, compound interest and EMI using explicit inputs)
+- `GET /api/templates`
+- `POST /api/languages/detect`
+- `POST /api/languages/translate` (optional local Argos models only)
+- `GET /api/jobs/{document_id}`
 
 ## Limitations
-This remains an early MVP. The 1 GiB per-file guard is not a guarantee that any machine can process a 1 GiB document quickly or successfully. Upload chunks are written to disk, but the resumable upload path is implemented, while the legacy multipart endpoint remains synchronous. Background processing currently uses in-process FastAPI tasks, not a durable distributed queue; a process crash can interrupt active processing. Full multilingual language identification and translation are not yet implemented. OCR requires locally installed Tesseract language packs. Script-based language hints are not full language identification. Entity extraction uses conservative regular expressions and can produce false positives or miss values. Classification is heuristic, not an expert decision. The synopsis engine is deterministic and evidence-organising, not generative expert judgement. It produces a structured evidence synopsis and editable DOCX report, but does not make professional legal, financial or valuation conclusions. Repeated amounts/dates are review candidates, not confirmed contradictions. Financial reconciliation expands INR lakh/crore values to rupees and flags differing values under heuristic labels for human review; it does not convert foreign currencies or calculate interest/EMI without complete verified inputs. Report formatting now includes first DOCX and PDF templates; advanced template selection, page-layout QA across large reports, richer charts and multilingual typography remain future work.
+This remains an early MVP. The 1 GiB per-file guard is not a guarantee that any machine can process a 1 GiB document quickly or successfully. Upload chunks are written to disk, but the resumable upload path is implemented, while the legacy multipart endpoint remains synchronous. Background processing currently uses in-process FastAPI tasks, not a durable distributed queue; a process crash can interrupt active processing. Full multilingual language identification and translation are not yet implemented. OCR requires locally installed Tesseract language packs. Script-based language hints are not full language identification. Entity extraction uses conservative regular expressions and can produce false positives or miss values. Classification is heuristic, not an expert decision. The synopsis engine is deterministic and evidence-organising, not generative expert judgement. Domain specialists are transparent pattern-based checklists, not qualified professional reviews. Financial calculators use only explicitly supplied inputs and do not validate whether those inputs are legally or contractually correct. It produces a structured evidence synopsis and editable DOCX report, but does not make professional legal, financial or valuation conclusions. Repeated amounts/dates are review candidates, not confirmed contradictions. Financial reconciliation expands INR lakh/crore values to rupees and flags differing values under heuristic labels for human review; it does not convert foreign currencies or calculate interest/EMI without complete verified inputs. Report formatting now includes first DOCX and PDF templates; template section customisation, page-layout QA across very large reports, richer charts and full multilingual font embedding remain future work.
 
 ## Integrity principles
 - No fabricated facts, figures or references.
