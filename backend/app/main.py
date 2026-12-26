@@ -147,11 +147,11 @@ def extract_text(path: Path, suffix: str, languages: str = "eng"):
 def classify_document(text: str, filename: str):
     sample = (filename + " " + text[:30000]).lower()
     rules = {
-      "loan_banking": ["loan", "emi", "interest rate", "sanction letter", "repayment", "bank statement", "principal"],
-      "property": ["sale deed", "property", "schedule property", "survey number", "khata", "valuation", "rent receipt"],
-      "equity": ["shareholding", "equity", "share capital", "shareholder", "demat", "dividend"],
-      "legal": ["agreement", "petition", "plaint", "affidavit", "notice", "court", "whereas"],
-      "financial": ["balance sheet", "profit and loss", "cash flow", "assets", "liabilities", "revenue", "expenses"],
+      "loan_banking": ["loan", "emi", "interest rate", "sanction letter", "repayment", "bank statement", "principal", "கடன்", "வட்டி", "வங்கி", "தவணை", "ಸಾಲ", "ಬಡ್ಡಿ", "ಬ್ಯಾಂಕ್", "ಕಂತು", "ऋण", "ब्याज", "बैंक", "किस्त"],
+      "property": ["sale deed", "property", "schedule property", "survey number", "khata", "valuation", "rent receipt", "சொத்து", "விற்பனை பத்திரம்", "ಆಸ್ತಿ", "ಮಾರಾಟ ಪತ್ರ", "संपत्ति", "बिक्री विलेख"],
+      "equity": ["shareholding", "equity", "share capital", "shareholder", "demat", "dividend", "பங்கு", "பங்குதாரர்", "ಷೇರು", "शेयर", "हिस्सेदारी"],
+      "legal": ["agreement", "petition", "plaint", "affidavit", "notice", "court", "whereas", "வழக்கு", "நீதிமன்றம்", "மனு", "ಮೊಕದ್ದಮೆ", "ನ್ಯಾಯಾಲಯ", "मुकदमा", "न्यायालय", "याचिका"],
+      "financial": ["balance sheet", "profit and loss", "cash flow", "assets", "liabilities", "revenue", "expenses", "வருவாய்", "செலவு", "ஆதாயம்", "ಆದಾಯ", "ವೆಚ್ಚ", "राजस्व", "व्यय", "लाभ"],
       "identity": ["passport", "identity card", "date of birth", "driving licence"]
     }
     scores = {k: sum(1 for term in terms if term in sample) for k, terms in rules.items()}
