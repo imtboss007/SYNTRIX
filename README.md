@@ -24,11 +24,11 @@ SYNTRIX is a server-hosted, evidence-oriented document intelligence and synopsis
 
 ## Server installation (recommended)
 
-**Install once on the server; users access SYNTRIX through a browser.** The server installer builds a container image and provisions the OCR engine, a broad server-installed Tesseract OCR pack set (Indian languages, Arabic, major European languages, Japanese, Korean and simplified/traditional Chinese), Noto multilingual/CJK fonts, offline language-processing packages, configured Argos translation pairs, a private Ollama model service, persistent storage and an authenticated Caddy web gateway. Ollama and the API are not published directly to the internet.
+**Install once on the server; users access SYNTRIX through a browser.** The server installer builds a container image and provisions the OCR engine, Debian's `tesseract-ocr-all` metapackage (all Tesseract-supported language and script packs), Noto multilingual/CJK fonts, offline language-processing packages, configured Argos translation pairs, a private Ollama model service, persistent storage and an authenticated Caddy web gateway. Ollama and the API are not published directly to the internet.
 
 Requirements for the server:
 - A Linux server or Windows machine running Docker Desktop/Engine with Docker Compose v2.
-- Recommended starting point: 8 CPU cores, 16 GB RAM and 50 GB free SSD; 32 GB RAM is preferable for larger documents and local AI. Model inference is CPU-capable but faster with a supported GPU.
+- Recommended starting point: 8 CPU cores, 16 GB RAM and 100 GB free SSD because all OCR language packs and a local model are downloaded; 32 GB RAM is preferable for larger documents and local AI. Model inference is CPU-capable but faster with a supported GPU.
 - A public DNS name pointing to the server and inbound ports 80/443 for automatic HTTPS. For a private LAN test, localhost works without public TLS.
 
 Linux:
