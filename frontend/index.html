@@ -6,7 +6,7 @@
 </style></head><body><div class="app"><aside class="side"><div class="logo">SYNTRIX</div><div class="tag">FROM DOCUMENTS TO DECISIONS</div><div class="nav active">▦ &nbsp; Overview</div><div class="nav">▤ &nbsp; Document library</div><div class="nav">⌕ &nbsp; Evidence search</div><div class="nav">◫ &nbsp; Synopsis studio</div><div class="nav">▥ &nbsp; Reports & exports</div></aside>
 <main><div class="top"><div><div class="eyebrow">Intelligence workspace</div><h1>Turn your documents into clarity.</h1><p>Upload source material, retrieve evidence and prepare a structured synopsis.</p></div><div class="pill">● Local workspace</div></div>
 <div class="grid"><section class="card"><h2>Document intake</h2><div class="sub">Add source documents to your private workspace.</div><div class="drop"><div style="font-size:25px">⇧</div><strong>Drop documents here or browse files</strong><small>PDF · DOCX · XLSX · CSV · TXT · PNG · JPG · TIFF</small><div class="actions"><input id="files" type="file" multiple accept=".pdf,.docx,.xlsx,.csv,.txt,.png,.jpg,.jpeg,.tif,.tiff,.bmp" hidden><button onclick="document.getElementById('files').click()">Choose files</button><button class="secondary" onclick="upload()">Upload selected</button></div><label style="display:block;margin-top:12px;font-size:11px;color:#718096">OCR language codes installed locally</label><input id="langs" class="field" value="eng" style="max-width:190px;text-align:center"></div><div class="stats"><div class="stat"><b id="count">0</b><small>Documents</small></div><div class="stat"><b id="size">0 MB</b><small>Stored size</small></div><div class="stat"><b>Local</b><small>Processing mode</small></div></div><div id="msg" class="note"></div></section>
-<section class="card"><h2>Synopsis studio</h2><div class="sub">Ask a question about the uploaded evidence.</div><label>Subject or question</label><input id="question" class="field" placeholder="e.g. Summarise loan and repayment terms"><button onclick="synopsis()">Find supporting evidence</button><button class="secondary" onclick="exportSynopsis(this)">Export professional DOCX</button><button class="secondary" onclick="financialReview()">Review financial figures</button><div id="syn" class="result"><div class="empty">Evidence-linked findings will appear here.</div></div><div class="note">Missing information is reported, not invented. External verification is not performed.</div></section>
+<section class="card"><h2>Synopsis studio</h2><div class="sub">Ask a question about the uploaded evidence.</div><label>Subject or question</label><input id="question" class="field" placeholder="e.g. Summarise loan and repayment terms"><button onclick="synopsis()">Find supporting evidence</button><button class="secondary" onclick="exportSynopsis(this)">Export professional DOCX</button><button class="secondary" onclick="exportPDF(this)">Export PDF</button><button class="secondary" onclick="financialReview()">Review financial figures</button><div id="syn" class="result"><div class="empty">Evidence-linked findings will appear here.</div></div><div class="note">Missing information is reported, not invented. External verification is not performed.</div></section>
 <section class="card full"><h2>Document register</h2><div class="sub">Files processed in this workspace.</div><div id="docs" class="empty">No documents uploaded yet.</div></section>
 <section class="card full"><h2>Evidence search</h2><div class="sub">Search extracted text by name, amount, date or phrase.</div><div style="display:flex;gap:8px"><input id="term" class="field" placeholder="Search uploaded documents" style="margin:0"><button onclick="searchEvidence()">Search</button></div><div id="hits"></div></section></div></main></div>
 <script>
@@ -48,6 +48,17 @@ async function exportSynopsis(button){ if(button){button.disabled=true;button.te
   document.getElementById('msg').textContent='Professional DOCX synopsis generated from the current workspace.';
  }catch(e){document.getElementById('msg').textContent=e.message}
  finally{if(button){button.disabled=false;button.textContent='Export professional DOCX'}}
+}
+async function exportPDF(button){
+ button.disabled=true;const old=button.textContent;button.textContent='Preparing PDF…';
+ try{
+  const r=await fetch('/api/reports/synopsis.pdf',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:document.getElementById('question').value.trim()||'Document Synopsis'})});
+  if(!r.ok){const d=await r.json();throw Error(d.detail||'PDF export failed')}
+  const blob=await r.blob(),url=URL.createObjectURL(blob),a=document.createElement('a');
+  a.href=url;a.download='SYNTRIX-Document-Synopsis.pdf';document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);
+  document.getElementById('msg').textContent='PDF synopsis generated.';
+ }catch(e){document.getElementById('msg').textContent=e.message}
+ finally{button.disabled=false;button.textContent=old}
 }
 async function financialReview(){
  const box=document.getElementById('syn');box.textContent='Reviewing extracted financial candidates…';
