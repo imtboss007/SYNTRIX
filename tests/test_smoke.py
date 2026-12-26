@@ -150,3 +150,18 @@ def test_csv_cell_provenance(tmp_path):
     chunks=extract_text(path,".csv")
     assert chunks[0]["cell_references"] is True
     assert "R2C3=INR 100000" in chunks[0]["text"]
+
+
+def test_powerpoint_slide_extraction(tmp_path):
+    from pptx import Presentation
+    from pptx.util import Inches
+    from app.main import extract_text
+    path=tmp_path/"terms.pptx"
+    presentation=Presentation()
+    slide=presentation.slides.add_slide(presentation.slide_layouts[6])
+    shape=slide.shapes.add_textbox(Inches(1),Inches(1),Inches(5),Inches(1))
+    shape.text="Loan repayment terms"
+    presentation.save(path)
+    chunks=extract_text(path,".pptx")
+    assert chunks[0]["location"]=="Slide 1"
+    assert "Loan repayment terms" in chunks[0]["text"]
