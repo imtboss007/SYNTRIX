@@ -917,3 +917,23 @@ def translate_document(document_id: str, payload: dict):
     return {"document_id":document_id,"filename":rec["filename"],"translated_chunks":translated,
         "external_service_used":False,
         "notice":"Offline machine translation can contain errors. Retain the original source for verification."}
+
+
+@app.post("/api/synopsis/expert")
+def expert_synopsis(payload: dict):
+    ids=payload.get("document_ids")
+    if ids is not None and (not isinstance(ids,list) or any(x not in records for x in ids)):
+        raise HTTPException(400,"document_ids must be a list of existing document IDs.")
+    template_id=str(payload.get("template_id","professional"))
+    try:
+        template=get_template(template_id)
+    except ValueError as exc:
+        raise HTTPException(400,str(exc))
+    structured=build_synopsis(ids,str(payload.get("title","Expert Document Synopsis")),template_id)
+    try:
+        from app.local_llm import generate_expert_synopsis
+        return generate_expert_synopsis(structured["key_evidence"],template,payload.get("model"))
+    except ValueError as exc:
+        raise HTTPException(400,str(exc))
+    except RuntimeError as exc:
+        raise HTTPException(503,str(exc))
