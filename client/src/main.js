@@ -221,6 +221,7 @@ async function importFiles(fileList) {
         segments: extracted.segments, status: extracted.status, original: file
       };
       await saveDoc(record);
+      docs.push(record);
       notify(record.status === "needs_ocr" ? file.name + " stored. It appears scanned or image-based; OCR language data is needed to read its contents." : file.name + " extracted and stored on this device.");
     } catch (error) {
       notify(file.name + ": " + error.message, true);
@@ -473,7 +474,7 @@ function exportPdf() {
   latestReport.amounts.forEach(a => write(a.value + " | " + a.source + " | " + a.location + " — " + a.context));
   if (!latestReport.amounts.length) write("Not found in uploaded documents.");
   heading("Information not found");
-  latestReport.missing.forEach(write);
+  latestReport.missing.forEach(line => write(line));
   latestReport.unmatched.forEach(name => write("Scanned/image document awaiting OCR: " + name));
   heading("Methodology and limitations");
   latestReport.limitations.forEach(line => write("• " + line));
