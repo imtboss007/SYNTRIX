@@ -436,7 +436,8 @@ def document_tables(doc_id: str):
 REPORTS = DATA / "reports"
 REPORTS.mkdir(exist_ok=True)
 
-def build_synopsis(document_ids=None, title="Document Synopsis"):
+def build_synopsis(document_ids=None, title="Document Synopsis", template_id="professional"):
+    template=get_template(template_id)
     selected = [r for r in records.values() if document_ids is None or r["id"] in set(document_ids)]
     evidence = []
     for rec in selected:
@@ -465,7 +466,7 @@ def build_synopsis(document_ids=None, title="Document Synopsis"):
     for rec in selected:
         categories[rec["category"]] = categories.get(rec["category"], 0) + 1
     return {
-        "title": title, "generated_at": datetime.now(timezone.utc).isoformat(),
+        "title": title, "template": template, "generated_at": datetime.now(timezone.utc).isoformat(),
         "document_count": len(selected), "categories": categories,
         "executive_summary": [
             f"{len(selected)} source document(s) selected.",
@@ -495,7 +496,7 @@ def structured_synopsis(payload: dict):
     ids = payload.get("document_ids")
     if ids is not None and (not isinstance(ids,list) or any(x not in records for x in ids)):
         raise HTTPException(400,"document_ids must be a list of existing document IDs.")
-    return build_synopsis(ids, str(payload.get("title","Document Synopsis")))
+    return build_synopsis(ids, str(payload.get("title","Document Synopsis")), str(payload.get("template_id","professional"))
 
 def make_synopsis_docx(report: dict, path: Path):
     from docx import Document
@@ -577,7 +578,7 @@ def export_synopsis_docx(payload: dict):
     ids=payload.get("document_ids")
     if ids is not None and (not isinstance(ids,list) or any(x not in records for x in ids)):
         raise HTTPException(400,"document_ids must be a list of existing document IDs.")
-    report=build_synopsis(ids,str(payload.get("title","Document Synopsis")))
+    report=build_synopsis(ids,str(payload.get("title","Document Synopsis")),str(payload.get("template_id","professional"))
     report_id=str(uuid.uuid4())
     path=REPORTS/f"syntrix-synopsis-{report_id}.docx"
     make_synopsis_docx(report,path)
@@ -693,3 +694,77 @@ def export_synopsis_pdf(payload: dict):
     path=REPORTS/f"syntrix-synopsis-{report_id}.pdf"
     make_synopsis_pdf(report,path)
     return FileResponse(path,media_type="application/pdf",filename="SYNTRIX-Document-Synopsis.pdf")
+
+
+@app.get("/api/templates")
+def list_report_templates():
+    return {"templates":[{"id":key,**value} for key,value in TEMPLATES.items()]}
+
+@app.post("/api/languages/detect")
+def language_detection(payload: dict):
+    text=str(payload.get("text",""))
+    if not text.strip(): raise HTTPException(400,"text is required.")
+    if len(text)>200000: raise HTTPException(413,"Text exceeds the 200,000-character analysis limit.")
+    return identify_language(text)
+
+@app.post("/api/languages/translate")
+def local_translation(payload: dict):
+    text=str(payload.get("text",""))
+    source=str(payload.get("source","")).lower()
+    target=str(payload.get("target","")).lower()
+    if not text.strip() or not source or not target: raise HTTPException(400,"text, source and target are required.")
+    if len(text)>50000: raise HTTPException(413,"Translation request exceeds 50,000 characters.")
+    try:
+        from app.language import translate_local
+        translated=translate_local(text,source,target)
+    except RuntimeError as exc:
+        raise HTTPException(409,str(exc))
+    return {"source":source,"target":target,"translated_text":translated,
+      "method":"local Argos Translate","external_service_used":False}
+
+@app.post("/api/analysis/specialists")
+def specialist_analysis(payload: dict):
+    ids=payload.get("document_ids")
+    if ids is not None and (not isinstance(ids,list) or any(x not in records for x in ids)):
+        raise HTTPException(400,"document_ids must be a list of existing document IDs.")
+    selected=[r for r in records.values() if ids is None or r["id"] in ids]
+    selected=[r for r in selected if r.get("status") in {"processed","no_text_extracted"}]
+    return analyse_specialists(selected)
+
+@app.post("/api/analysis/calculate")
+def financial_calculation(payload: dict):
+    try:
+        return {"result":calculate_financial(payload),"classification":"deterministic calculation",
+          "warning":"Calculated only from the explicit inputs supplied. Not financial advice."}
+    except (ValueError,TypeError) as exc:
+        raise HTTPException(400,str(exc))
+
+@app.get("/api/jobs/{document_id}")
+def processing_job_status(document_id: str):
+    if document_id not in records: raise HTTPException(404,"Document not found.")
+    with connect() as db:
+        row=db.execute("SELECT * FROM processing_jobs WHERE document_id=?",(document_id,)).fetchone()
+    if not row: return {"document_id":document_id,"status":records[document_id]["status"],"durable_job_record":False}
+    return dict(row)
+
+@app.on_event("startup")
+def recover_interrupted_jobs():
+    with connect() as db:
+        db.execute("UPDATE processing_jobs SET status='queued',updated_at=? WHERE status='processing'",
+          (datetime.now(timezone.utc).isoformat(),))
+        db.execute("UPDATE documents SET status='queued' WHERE status='processing'")
+        rows=db.execute("SELECT document_id,session_id FROM processing_jobs WHERE status='queued'").fetchall()
+        db.commit()
+    for row in rows:
+        rec=records.get(row["document_id"])
+        if not rec: continue
+        stored=DATA / (rec["id"] + "." + rec["type"])
+        if stored.exists():
+            threading.Thread(target=process_uploaded_document,
+              args=(rec["id"],str(stored),"."+rec["type"],rec.get("ocr_languages","eng"),row["session_id"]),
+              daemon=True).start()
+        else:
+            rec["status"]="failed"
+            rec["processing_error"]="Source file missing during job recovery."
+            persist(rec)
+            update_job(rec["id"],"failed",rec["processing_error"])
