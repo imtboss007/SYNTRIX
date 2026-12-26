@@ -68,7 +68,16 @@ def make_synopsis_pdf(report, path):
             for evidence in check["evidence"][:5]:
                 story.append(Paragraph(escape(evidence["document"]) + " | " + escape(evidence["location"]) +
                     " | line " + str(evidence["line"]) + ": " + escape(evidence["text"]), styles["SynSmall"]))
-    story.append(Paragraph("5. Extracted financial figures", styles["SynH1"]))
+    story.append(Paragraph("5. Template-specific analysis", styles["SynH1"]))
+    for section in report.get("template_sections", []):
+        story.append(Paragraph(escape(section["label"]), styles["Heading3"]))
+        if section["evidence"]:
+            for evidence in section["evidence"][:40]:
+                story.append(Paragraph(escape(evidence["document"]) + " | " + escape(evidence["location"]) +
+                    " | line " + str(evidence["line"]) + ": " + escape(evidence["text"]), styles["SynSmall"]))
+        elif section["status"] == "not_found":
+            story.append(Paragraph("Not found in uploaded documents.", styles["SynBody"]))
+    story.append(Paragraph("6. Extracted financial figures", styles["SynH1"]))
     if report["financial_figures"]:
         data = [[Paragraph("<b>Value</b>", styles["SynCell"]), Paragraph("<b>Source</b>", styles["SynCell"]),
                  Paragraph("<b>Location</b>", styles["SynCell"])]]
