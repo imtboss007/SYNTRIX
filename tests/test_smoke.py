@@ -31,3 +31,29 @@ def test_amount_and_date_extraction():
     result = extract_entities("Sale consideration ₹ 45,00,000 dated 2024-12-31")
     assert "₹ 45,00,000" in result["amounts"]
     assert "2024-12-31" in result["dates"]
+
+
+def test_resumable_upload_round_trip():
+    payload = b"SYNTRIX evidence test"
+    import hashlib
+    init = client.post("/api/uploads/init", json={
+        "filename": "evidence.txt",
+        "size": len(payload),
+        "sha256": hashlib.sha256(payload).hexdigest(),
+        "chunk_size": 262144
+    })
+    assert init.status_code == 200
+    session_id = init.json()["session_id"]
+    chunk = client.put(
+        f"/api/uploads/{session_id}/chunks/0",
+        content=payload,
+        headers={"Content-Type": "application/octet-stream"}
+    )
+    assert chunk.status_code == 200
+    complete = client.post(f"/api/uploads/{session_id}/complete")
+    assert complete.status_code == 200
+    doc_id = complete.json()["document_id"]
+    detail = client.get(f"/api/documents/{doc_id}")
+    assert detail.status_code == 200
+    assert detail.json()["status"] == "processed"
+    assert "SYNTRIX evidence test" in detail.json()["chunks"][0]["text"]
