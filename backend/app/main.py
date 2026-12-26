@@ -496,7 +496,7 @@ def structured_synopsis(payload: dict):
     ids = payload.get("document_ids")
     if ids is not None and (not isinstance(ids,list) or any(x not in records for x in ids)):
         raise HTTPException(400,"document_ids must be a list of existing document IDs.")
-    return build_synopsis(ids, str(payload.get("title","Document Synopsis")), str(payload.get("template_id","professional"))
+    return build_synopsis(ids, str(payload.get("title","Document Synopsis")), str(payload.get("template_id","professional")))
 
 def make_synopsis_docx(report: dict, path: Path):
     from docx import Document
@@ -578,7 +578,7 @@ def export_synopsis_docx(payload: dict):
     ids=payload.get("document_ids")
     if ids is not None and (not isinstance(ids,list) or any(x not in records for x in ids)):
         raise HTTPException(400,"document_ids must be a list of existing document IDs.")
-    report=build_synopsis(ids,str(payload.get("title","Document Synopsis")),str(payload.get("template_id","professional"))
+    report=build_synopsis(ids,str(payload.get("title","Document Synopsis")),str(payload.get("template_id","professional")))
     report_id=str(uuid.uuid4())
     path=REPORTS/f"syntrix-synopsis-{report_id}.docx"
     make_synopsis_docx(report,path)
@@ -689,7 +689,7 @@ def export_synopsis_pdf(payload: dict):
     ids=payload.get("document_ids")
     if ids is not None and (not isinstance(ids,list) or any(x not in records for x in ids)):
         raise HTTPException(400,"document_ids must be a list of existing document IDs.")
-    report=build_synopsis(ids,str(payload.get("title","Document Synopsis")))
+    report=build_synopsis(ids,str(payload.get("title","Document Synopsis")),str(payload.get("template_id","professional")))
     report_id=str(uuid.uuid4())
     path=REPORTS/f"syntrix-synopsis-{report_id}.pdf"
     make_synopsis_pdf(report,path)
