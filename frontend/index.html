@@ -11,7 +11,32 @@
 <section class="card full"><h2>Evidence search</h2><div class="sub">Search extracted text by name, amount, date or phrase.</div><div style="display:flex;gap:8px"><input id="term" class="field" placeholder="Search uploaded documents" style="margin:0"><button onclick="searchEvidence()">Search</button></div><div id="hits"></div></section></div></main></div>
 <script>
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));const fmt=n=>n<1048576?(n/1024).toFixed(1)+' KB':(n/1048576).toFixed(2)+' MB';
-async function upload(){let fs=document.getElementById('files').files;if(!fs.length)return;let fd=new FormData();for(let f of fs)fd.append('files',f);fd.append('ocr_languages',document.getElementById('langs').value.trim()||'eng');document.getElementById('msg').textContent='Processing documents…';try{let r=await fetch('/api/upload',{method:'POST',body:fd}),d=await r.json();if(!r.ok)throw Error(d.detail||'Upload failed');document.getElementById('msg').textContent='Upload processing completed.';refresh()}catch(e){document.getElementById('msg').textContent=e.message}}
+async function upload(){
+ let fs=document.getElementById('files').files;if(!fs.length)return;
+ const msg=document.getElementById('msg'),langs=document.getElementById('langs').value.trim()||'eng';
+ try{
+  for(let file of fs){
+   msg.textContent='Preparing '+file.name+'…';
+   let init=await fetch('/api/uploads/init',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({filename:file.name,size:file.size,chunk_size:4*1024*1024,ocr_languages:langs})});
+   let session=await init.json();if(!init.ok)throw Error(session.detail||'Could not start upload');
+   for(let i=0;i<session.total_chunks;i++){
+    let start=i*session.chunk_size,chunk=file.slice(start,Math.min(file.size,start+session.chunk_size));
+    let sent=await fetch('/api/uploads/'+session.session_id+'/chunks/'+i,{method:'PUT',headers:{'Content-Type':'application/octet-stream'},body:chunk});
+    if(!sent.ok){let err=await sent.json();throw Error(err.detail||'Chunk upload failed');}
+    msg.textContent='Uploading '+file.name+' · '+Math.round((i+1)/session.total_chunks*100)+'%';
+   }
+   let done=await fetch('/api/uploads/'+session.session_id+'/complete',{method:'POST'}),result=await done.json();
+   if(!done.ok)throw Error(result.detail||'Upload completion failed');
+   msg.textContent='Processing '+file.name+'…';
+   for(let attempt=0;attempt<30;attempt++){
+    let status=await(await fetch('/api/uploads/'+session.session_id)).json();
+    if(status.status==='completed'||status.status==='failed')break;
+    await new Promise(resolve=>setTimeout(resolve,1000));
+   }
+  }
+  msg.textContent='Upload and processing requests finished. Review document statuses below.';refresh();
+ }catch(e){msg.textContent=e.message;refresh();}
+}
 async function refresh(){let d=await(await fetch('/api/documents')).json();document.getElementById('count').textContent=d.length;document.getElementById('size').textContent=fmt(d.reduce((a,x)=>a+x.bytes,0));document.getElementById('docs').className='';document.getElementById('docs').innerHTML=d.length?'<table class="table"><tr><th>File</th><th>Type</th><th>Size</th><th>Status</th></tr>'+d.map(x=>'<tr><td>'+esc(x.filename)+'</td><td>'+esc(x.type.toUpperCase())+'</td><td>'+fmt(x.bytes)+'</td><td><span class="status">'+esc(x.status)+'</span></td></tr>').join('')+'</table>':'<div class="empty">No documents uploaded yet.</div>'}
 async function synopsis(){let q=document.getElementById('question').value.trim();if(!q)return;let box=document.getElementById('syn');box.textContent='Searching…';let r=await fetch('/api/synopsis',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:q})}),d=await r.json();box.innerHTML='<b>'+esc(d.result)+'</b><p class="note">'+esc(d.notice)+'</p>'+(d.evidence.length?d.evidence.map(e=>'<div class="item"><b>'+esc(e.document)+' · '+esc(e.location)+'</b><p>'+esc(e.text)+'</p></div>').join(''):'<div class="empty">Not found in uploaded documents.</div>')}
 async function searchEvidence(){let q=document.getElementById('term').value.trim();let d=await(await fetch('/api/search?q='+encodeURIComponent(q))).json();document.getElementById('hits').innerHTML=d.results.length?d.results.map(e=>'<div class="item"><b>'+esc(e.filename)+' · '+esc(e.location)+'</b><p>'+esc(e.text)+'</p></div>').join(''):'<div class="empty">No matching evidence found.</div>'}
