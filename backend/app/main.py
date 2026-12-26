@@ -4,12 +4,13 @@ from fastapi.responses import HTMLResponse, FileResponse
 from pathlib import Path
 from datetime import datetime, timezone
 import hashlib, re, uuid, sqlite3, json, shutil
+from decimal import Decimal, InvalidOperation
 
 BASE = Path(__file__).resolve().parents[2]
 DATA = BASE / "data"
 DATA.mkdir(exist_ok=True)
 DB_PATH = DATA / "syntrix.sqlite3"
-app = FastAPI(title="SYNTRIX", version="0.5.0")
+app = FastAPI(title="SYNTRIX", version="0.6.0")
 records: dict[str, dict] = {}
 ALLOWED = {".pdf", ".docx", ".xlsx", ".txt", ".csv", ".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp"}
 MAX_FILE_BYTES = 1024 * 1024 * 1024  # configurable 1 GiB per-file guard; not a promise of processing speed
@@ -161,7 +162,7 @@ def home():
 
 @app.get("/api/health")
 def health():
-    return {"status":"ok","product":"SYNTRIX","version":"0.5.0","database":"sqlite"}
+    return {"status":"ok","product":"SYNTRIX","version":"0.6.0","database":"sqlite"}
 
 @app.post("/api/upload")
 async def upload(files: list[UploadFile] = File(...), ocr_languages: str = "eng"):
@@ -565,3 +566,101 @@ def export_synopsis_docx(payload: dict):
     make_synopsis_docx(report,path)
     return FileResponse(path,media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
                         filename="SYNTRIX-Document-Synopsis.docx")
+
+
+# Evidence-first financial extraction and reconciliation candidates.
+MONEY_RE = re.compile(
+    r"(?P<currency>₹|Rs\.?|INR|USD|US\$|\$|EUR|€|GBP|£)\s*"
+    r"(?P<number>\d[\d,]*(?:\.\d{1,4})?)"
+    r"(?:\s*(?P<unit>crore|crores|cr|lakh|lakhs|lac|lacs|million|mn|billion|bn))?",
+    re.IGNORECASE
+)
+
+def financial_label(line: str, start: int):
+    context=line[max(0,start-65):start].lower()
+    rules=[
+      ("loan_principal",("principal","loan amount","sanctioned amount","facility amount")),
+      ("outstanding_balance",("outstanding","balance payable","dues","amount due")),
+      ("interest",("interest","finance charge")),
+      ("emi_or_installment",("emi","installment","instalment","monthly payment")),
+      ("sale_consideration",("sale consideration","consideration","purchase price","sale price")),
+      ("property_valuation",("valuation","market value","guideline value","fair value")),
+      ("share_capital",("share capital","paid-up capital","paid up capital")),
+      ("revenue",("revenue","turnover","sales")),
+      ("assets",("total assets","fixed assets","current assets")),
+      ("liabilities",("total liabilities","liabilities","borrowings")),
+      ("expenses",("expenses","expenditure","cost")),
+      ("rent",("rent","monthly rental","lease amount"))
+    ]
+    for label, terms in rules:
+        if any(term in context for term in terms):
+            return label
+    return "unclassified_amount"
+
+def parse_financial_amounts(line: str):
+    results=[]
+    multipliers={"crore":Decimal("10000000"),"crores":Decimal("10000000"),"cr":Decimal("10000000"),
+      "lakh":Decimal("100000"),"lakhs":Decimal("100000"),"lac":Decimal("100000"),"lacs":Decimal("100000"),
+      "million":Decimal("1000000"),"mn":Decimal("1000000"),"billion":Decimal("1000000000"),"bn":Decimal("1000000000")}
+    for match in MONEY_RE.finditer(line):
+        currency=match.group("currency").upper().replace(".","").replace(" ","")
+        number_text=match.group("number").replace(",","")
+        unit=(match.group("unit") or "").lower()
+        try:
+            value=Decimal(number_text)
+        except InvalidOperation:
+            continue
+        normalized=value*multipliers.get(unit,Decimal("1"))
+        currency_code={"₹":"INR","RS":"INR","INR":"INR","USD":"USD","US$":"USD","$":"USD","EUR":"EUR","€":"EUR","GBP":"GBP","£":"GBP"}.get(currency,currency)
+        results.append({
+          "raw":match.group(0),"currency":currency_code,"numeric_value":str(value),
+          "unit":unit or None,
+          "normalized_value":str(normalized) if currency_code=="INR" else None,
+          "normalized_unit":"INR" if currency_code=="INR" else None,
+          "label":financial_label(line,match.start()),
+          "normalization_note":"INR lakh/crore units expanded to rupees; no foreign-exchange conversion performed."
+        })
+    return results
+
+def reconcile_financial_evidence(document_ids=None):
+    selected=[r for r in records.values() if document_ids is None or r["id"] in set(document_ids)]
+    candidates=[]
+    grouped={}
+    for rec in selected:
+        for chunk in rec.get("chunks",[]):
+            for line_no,line in enumerate(chunk.get("text","").splitlines(),1):
+                for item in parse_financial_amounts(line):
+                    evidence={**item,"document_id":rec["id"],"document":rec["filename"],
+                      "location":chunk["location"],"line":line_no,"source_method":chunk.get("method","unknown"),
+                      "source_text":line.strip()}
+                    candidates.append(evidence)
+                    if item["label"]!="unclassified_amount" and item["normalized_value"] is not None:
+                        grouped.setdefault((item["label"],item["currency"]),[]).append(evidence)
+    reviews=[]
+    for (label,currency),items in grouped.items():
+        values={x["normalized_value"] for x in items}
+        if len(values)>1:
+            reviews.append({
+              "type":"potential_value_conflict","label":label,"currency":currency,
+              "values":[{"value":v,"references":[{"document":x["document"],"document_id":x["document_id"],
+                "location":x["location"],"line":x["line"],"source_text":x["source_text"]}
+                for x in items if x["normalized_value"]==v]} for v in sorted(values,key=Decimal)],
+              "warning":"Different extracted values share a heuristic label. This is a review flag, not proof of contradiction; dates, transaction stages and context may explain the difference."
+            })
+    return {
+      "document_count":len(selected),"amount_candidate_count":len(candidates),
+      "amount_candidates":candidates,"potential_conflicts":reviews,
+      "calculation_policy":{
+        "foreign_exchange":"not performed",
+        "interest_or_emi_calculation":"not inferred without explicit principal, rate, period, compounding and payment schedule evidence",
+        "missing_values":"Not found in uploaded documents",
+        "status":"extraction and rule-based review only; no financial opinion"
+      }
+    }
+
+@app.post("/api/analysis/financial-reconciliation")
+def financial_reconciliation(payload: dict):
+    ids=payload.get("document_ids")
+    if ids is not None and (not isinstance(ids,list) or any(x not in records for x in ids)):
+        raise HTTPException(400,"document_ids must be a list of existing document IDs.")
+    return reconcile_financial_evidence(ids)
