@@ -1,0 +1,29 @@
+{
+  "name": "syntrix-desktop",
+  "version": "1.0.0",
+  "description": "SYNTRIX secure server-connected desktop client",
+  "main": "main.js",
+  "author": "SYNTRIX",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "build:win": "electron-builder --win nsis portable"
+  },
+  "devDependencies": {
+    "electron": "^33.2.1",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.syntrix.desktop",
+    "productName": "SYNTRIX",
+    "directories": { "output": "dist" },
+    "files": ["main.js", "preload.js", "launcher.html", "launcher.js"],
+    "win": { "target": ["nsis", "portable"] },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
+    }
+  }
+}
