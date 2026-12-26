@@ -1,16 +1,18 @@
-name: SYNTRIX Desktop and Android Builds
+name: SYNTRIX Standalone Desktop and Android Builds
 
 on:
   workflow_dispatch:
   push:
     branches: [main]
     paths:
+      - "client/**"
       - "desktop/**"
       - "android/**"
       - ".github/workflows/build-clients.yml"
   pull_request:
     branches: [main]
     paths:
+      - "client/**"
       - "desktop/**"
       - "android/**"
       - ".github/workflows/build-clients.yml"
@@ -20,35 +22,51 @@ permissions:
 
 jobs:
   windows:
-    name: Build Windows EXE
+    name: Build standalone Windows EXE
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
-          cache: npm
-          cache-dependency-path: desktop/package.json
-      - name: Install desktop build dependencies
+      - name: Install shared application dependencies
+        working-directory: client
+        run: npm install
+      - name: Build offline application
+        working-directory: client
+        run: npm run build
+      - name: Install desktop package dependencies
         working-directory: desktop
         run: npm install
-      - name: Build installer and portable executable
+      - name: Package standalone installer and portable app
         working-directory: desktop
         run: npm run build:win
       - name: Upload Windows EXE files
         uses: actions/upload-artifact@v4
         with:
-          name: SYNTRIX-Windows-EXE
-          path: |
-            desktop/dist/*.exe
+          name: SYNTRIX-Standalone-Windows
+          path: desktop/dist/*.exe
           if-no-files-found: error
           retention-days: 30
 
   android:
-    name: Build Android APK
+    name: Build standalone Android APK
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install shared application dependencies
+        working-directory: client
+        run: npm install
+      - name: Build offline application
+        working-directory: client
+        run: npm run build
+      - name: Copy shared app into Android assets
+        run: |
+          mkdir -p android/app/src/main/assets/app
+          cp -R client/dist/. android/app/src/main/assets/app/
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -67,7 +85,7 @@ jobs:
       - name: Upload Android APK
         uses: actions/upload-artifact@v4
         with:
-          name: SYNTRIX-Android-APK
+          name: SYNTRIX-Standalone-Android
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30

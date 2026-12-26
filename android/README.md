@@ -1,19 +1,17 @@
-# SYNTRIX Android client
+# SYNTRIX Android standalone client
 
-This is a lightweight Android WebView client for the centrally hosted SYNTRIX application. It does not bundle OCR, language models, document storage or the backend.
+The APK embeds the shared offline web application into Android app assets. It opens locally and does not require a SYNTRIX server URL, login or remote backend.
 
-On first launch, enter the administrator-provided server URL. The app stores that URL locally and opens SYNTRIX in the WebView. HTTPS is recommended for public deployments. The app supports browser file selection for document uploads and Android DownloadManager for report downloads.
-
-Build a debug APK with Android SDK, JDK 17 and Gradle 8.9:
-
+Build the shared app from the repository root:
 ```bash
+cd client
+npm install
+npm run build
+cd ..
+mkdir -p android/app/src/main/assets/app
+cp -R client/dist/. android/app/src/main/assets/app/
+cd android
 gradle assembleDebug
 ```
 
-Output: `app/build/outputs/apk/debug/app-debug.apk`.
-
-The debug APK is suitable for installation/testing but is not a signed Play Store release. A production release requires a separately managed signing key.
-
-The Android WebView client also supports the server's HTTP Basic Authentication prompt and saves exported reports through Android's download manager.
-
-Build validation is automated for pull requests and main-branch client changes.
+The app uses Android's document picker for source files and writes generated reports to Downloads/SYNTRIX. OCR language data and runtime are optional downloads. The debug APK is for testing, not Play Store release.
