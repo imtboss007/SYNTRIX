@@ -111,8 +111,11 @@ def extract_text(path: Path, suffix: str, languages: str = "eng"):
         body = "\n".join(p.text for p in doc.paragraphs if p.text.strip())
         if body: chunks.append({"location": "Document body", "text": body, "method": "native_text"})
         for ti, table in enumerate(doc.tables, 1):
-            rows = [" | ".join(c.text.strip() for c in row.cells) for row in table.rows]
-            chunks.append({"location": f"Table {ti}", "text": "\n".join(rows), "method": "table_extraction"})
+            rows = []
+            for ri, row in enumerate(table.rows, 1):
+                cells = [f"R{ri}C{ci}={cell.text.strip()}" for ci, cell in enumerate(row.cells, 1) if cell.text.strip()]
+                if cells: rows.append(" | ".join(cells))
+            chunks.append({"location": f"Table {ti}", "text": "\n".join(rows), "method": "table_extraction", "cell_references": True})
     elif suffix == ".xlsx":
         from openpyxl import load_workbook
         wb = load_workbook(path, read_only=True, data_only=True)
@@ -128,6 +131,14 @@ def extract_text(path: Path, suffix: str, languages: str = "eng"):
         with Image.open(path) as image:
             text = ocr_image(image, languages)
         chunks.append({"location": "Image", "text": text, "method": "ocr"})
+    elif suffix == ".csv":
+        import csv
+        with path.open("r",encoding="utf-8-sig",errors="replace",newline="") as stream:
+            rows=[]
+            for ri,row in enumerate(csv.reader(stream),1):
+                cells=[f"R{ri}C{ci}={value}" for ci,value in enumerate(row,1) if value.strip()]
+                if cells: rows.append(" | ".join(cells))
+        chunks.append({"location":"CSV table","text":"\n".join(rows),"method":"table_extraction","cell_references":True})
     else:
         text = path.read_text(encoding="utf-8-sig", errors="replace")
         chunks.append({"location": "Text", "text": text, "method": "text"})
