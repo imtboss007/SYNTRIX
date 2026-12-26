@@ -10,7 +10,7 @@ def make_synopsis_pdf(report, path):
     from reportlab.graphics.charts.barcharts import HorizontalBarChart
 
     navy = colors.HexColor("#142B4C")
-    blue = colors.HexColor("#1E5C82")
+    blue = colors.HexColor("#" + report.get("template", {}).get("accent", "1E5C82"))
     pale = colors.HexColor("#EAF1F7")
     grey = colors.HexColor("#5E6B7C")
     styles = getSampleStyleSheet()
