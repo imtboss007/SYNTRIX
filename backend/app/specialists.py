@@ -11,10 +11,10 @@ SPECIALISTS = {
   ]},
  "loan_banking": {
   "name":"Loan & Banking Specialist","checks":[
-   ("principal",r"principal|loan amount|facility amount|sanctioned amount"),
-   ("interest rate",r"interest rate|rate of interest|roi|per annum|monthly interest"),
+   ("principal",r"principal|loan amount|facility amount|sanctioned amount|கடன்|ಸಾಲ|ऋण"),
+   ("interest rate",r"interest rate|rate of interest|roi|per annum|monthly interest|வட்டி|ಬಡ್ಡಿ|ब्याज"),
    ("tenure",r"tenure|loan period|months|years"),
-   ("repayment / EMI",r"emi|installment|instalment|repayment"),
+   ("repayment / EMI",r"emi|installment|instalment|repayment|தவணை|ಕಂತು|किस्त"),
    ("security / collateral",r"collateral|security|mortgage|guarantee|charge"),
    ("fees and penalties",r"processing fee|penalty|late fee|foreclosure|prepayment"),
    ("disbursement",r"disbursed|disbursement|release of funds")
@@ -22,7 +22,7 @@ SPECIALISTS = {
  "property": {
   "name":"Property & Transaction Specialist","checks":[
    ("property identification",r"survey number|khata|property number|schedule property|address"),
-   ("title / ownership",r"title|owner|ownership|sale deed|conveyance"),
+   ("title / ownership",r"title|owner|ownership|sale deed|conveyance|உரிமை|ಮಾಲೀಕತ್ವ|स्वामित्व"),
    ("consideration / payment",r"consideration|sale price|purchase price|payment|receipt"),
    ("encumbrance / charge",r"encumbrance|mortgage|lien|charge|attachment"),
    ("possession / tenancy",r"possession|tenant|rent|lease|vacant"),
@@ -32,7 +32,7 @@ SPECIALISTS = {
   "name":"Equity & Shareholding Specialist","checks":[
    ("issuer / company",r"company|issuer|cin|corporate"),
    ("share quantity / class",r"shares|equity shares|preference shares|quantity"),
-   ("ownership / dilution",r"shareholding|ownership|dilution|fully diluted"),
+   ("ownership / dilution",r"shareholding|ownership|dilution|fully diluted|பங்குதாரர்|ಷೇರು|हिस्सेदारी"),
    ("price / valuation",r"issue price|valuation|premium|market price"),
    ("rights / restrictions",r"voting|dividend|transfer restriction|lock-in"),
    ("transaction terms",r"subscription|allotment|transfer|buyback|exit")
@@ -42,7 +42,7 @@ SPECIALISTS = {
    ("parties and capacity",r"plaintiff|defendant|petitioner|respondent|party|executant"),
    ("date and execution",r"executed|dated|signed|registration date|effective date"),
    ("obligations / terms",r"shall|undertakes|obligation|covenant|condition"),
-   ("breach / dispute",r"breach|default|dispute|notice|cause of action"),
+   ("breach / dispute",r"breach|default|dispute|notice|cause of action|வழக்கு|ನ್ಯಾಯಾಲಯ|मुकदमा"),
    ("relief / remedy",r"prayer|relief|injunction|damages|specific performance"),
    ("jurisdiction / procedure",r"jurisdiction|court|tribunal|section|limitation")
   ]},
