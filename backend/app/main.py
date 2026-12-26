@@ -341,7 +341,7 @@ async def put_upload_chunk(session_id: str, chunk_index: int, request: Request):
         save_session(session)
     return {"session_id":session_id,"received_chunk":chunk_index,"received_chunks":len(session["uploaded_chunks"]),"total_chunks":total}
 
-def process_uploaded_document(doc_id: str, stored_path: str, suffix: str, languages: str):
+def process_uploaded_document(doc_id: str, stored_path: str, suffix: str, languages: str, session_id: str):
     rec=records.get(doc_id)
     if not rec: return
     try:
@@ -352,10 +352,18 @@ def process_uploaded_document(doc_id: str, stored_path: str, suffix: str, langua
           "category":classification["category"],"classification_scores":classification["scores"],
           "language_hint":detect_language_hint(text),"entities":extract_entities(text)})
         persist(rec)
+        session=load_session(session_id)
+        if session:
+            session["status"]="completed"
+            save_session(session)
     except Exception as exc:
         rec["status"]="failed"
         rec["processing_error"]=str(exc)
         persist(rec)
+        session=load_session(session_id)
+        if session:
+            session["status"]="failed"
+            save_session(session)
 
 @app.post("/api/uploads/{session_id}/complete")
 def complete_upload(session_id: str, background_tasks: BackgroundTasks):
@@ -388,7 +396,7 @@ def complete_upload(session_id: str, background_tasks: BackgroundTasks):
       "language_hint":"und","entities":{}}
     records[doc_id]=rec; persist(rec)
     session["status"]="queued"; save_session(session)
-    background_tasks.add_task(process_uploaded_document,doc_id,str(stored),session["suffix"],session["ocr_languages"])
+    background_tasks.add_task(process_uploaded_document,doc_id,str(stored),session["suffix"],session["ocr_languages"],session_id)
     return {"session_id":session_id,"document_id":doc_id,"status":"queued","message":"Processing scheduled in the API process."}
 
 @app.get("/api/uploads/{session_id}")
