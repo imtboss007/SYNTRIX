@@ -8,7 +8,7 @@ from decimal import Decimal, InvalidOperation
 from app.language import detect_language as identify_language
 from app.specialists import analyse_specialists
 from app.calculations import calculate as calculate_financial
-from app.templates import get_template, TEMPLATES
+from app.templates import get_template, TEMPLATES, build_template_sections
 
 BASE = Path(__file__).resolve().parents[2]
 DATA = BASE / "data"
@@ -492,6 +492,9 @@ def build_synopsis(document_ids=None, title="Document Synopsis", template_id="pr
     categories = {}
     for rec in selected:
         categories[rec["category"]] = categories.get(rec["category"], 0) + 1
+    specialist_analysis=analyse_specialists([r for r in selected if r.get("status") in {"processed","no_text_extracted"}])
+    financial_reconciliation=reconcile_financial_evidence(document_ids)
+    template_sections=build_template_sections(template_id,evidence,financial_reconciliation,specialist_analysis)
     return {
         "title": title, "template": template, "generated_at": datetime.now(timezone.utc).isoformat(),
         "document_count": len(selected), "categories": categories,
@@ -502,7 +505,7 @@ def build_synopsis(document_ids=None, title="Document Synopsis", template_id="pr
         ],
         "key_evidence": evidence[:1000],
         "financial_figures": [{"value":k,"references":[{"document":x["document"],"location":x["location"],"line":x["line"]} for x in v]} for k,v in amount_map.items()],
-        "financial_reconciliation": reconcile_financial_evidence(document_ids),
+        "financial_reconciliation": financial_reconciliation,
         "timeline_candidates": [{"date":k,"references":[{"document":x["document"],"location":x["location"],"line":x["line"],"text":x["text"]} for x in v]} for k,v in date_map.items()],
         "repeated_values": {
             "amounts_repeated_across_evidence": [{"value":k,"references":[{"document":x["document"],"location":x["location"],"line":x["line"]} for x in v]} for k,v in repeated_amounts.items()],
@@ -515,7 +518,8 @@ def build_synopsis(document_ids=None, title="Document Synopsis", template_id="pr
             "Pattern-extracted amounts and dates are candidates and may include false positives.",
             "Repeated values are surfaced for review, not automatically resolved."
         ],
-        "specialist_analysis": analyse_specialists([r for r in selected if r.get("status") in {"processed","no_text_extracted"}]),
+        "specialist_analysis": specialist_analysis,
+        "template_sections": template_sections,
         "sources": [{"id":r["id"],"filename":r["filename"],"category":r["category"],"language_hint":r["language_hint"],"status":r["status"]} for r in selected]
     }
 
