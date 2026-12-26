@@ -105,6 +105,17 @@ def extract_text(path: Path, suffix: str, languages: str = "eng"):
                         chunks.append({"location": f"Page {i+1}", "text": text, "method": "ocr"})
                     except ImportError:
                         chunks.append({"location": f"Page {i+1}", "text": "", "method": "ocr_unavailable"})
+                try:
+                    for table_no, table in enumerate(page.find_tables().tables,1):
+                        rows=[]
+                        for row_no,row in enumerate(table.extract(),1):
+                            cells=[f"R{row_no}C{col_no}={value.strip()}" for col_no,value in enumerate(row,1) if value and str(value).strip()]
+                            if cells: rows.append(" | ".join(cells))
+                        if rows:
+                            chunks.append({"location":f"Page {i+1} Table {table_no}","text":"\n".join(rows),
+                              "method":"table_extraction","cell_references":True})
+                except Exception:
+                    pass
     elif suffix == ".pptx":
         from pptx import Presentation
         presentation=Presentation(path)
