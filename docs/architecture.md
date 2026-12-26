@@ -36,6 +36,7 @@
 - Optional Lingua language identification and Argos offline translation integration, including source-location-preserving document translation.
 - Tamil, Kannada and Hindi domain vocabulary in the initial classifier fallback.
 - Domain checklist modules for loan/banking, property, equity, legal and financial records.
+- Optional loopback-only Ollama synopsis generation with source-coordinate validation; remote model endpoints are blocked by default.
 - Explicit-input simple-interest, compound-interest and EMI calculators, plus transaction consideration, ownership percentage, equity value and gain/loss arithmetic.
 - Selectable professional, loan, property, legal, equity and financial report profiles with template-specific evidence sections and theme colours.
 - Configurable Unicode TTF font embedding in PDF reports.
@@ -48,6 +49,7 @@
 - Evidence graph, stronger semantic conflict review and human approval workflow.
 - Template-specific section composition, richer chart types and full multilingual font embedding.
 - Authentication, role-based access, encryption at rest/in transit, audit trail and retention controls.
+- Model-specific structured-output validation and larger-context orchestration for local expert synopsis generation.
 
 ## Large-file caveat
 Uploads are written to disk in chunks, avoiding one full-file byte buffer in the route. FastAPI/Starlette may spool multipart bodies before route execution. Resumable uploads are available. Extraction runs as a persisted in-process job with startup recovery, not as a distributed worker service; an unclean shutdown during a job may require retry. Actual limits depend on disk, RAM, file format and OCR workload. The 1 GiB guard is a configuration ceiling, not a performance guarantee.
