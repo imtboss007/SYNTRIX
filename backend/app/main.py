@@ -806,3 +806,24 @@ def recover_interrupted_jobs():
             rec["processing_error"]="Source file missing during job recovery."
             persist(rec)
             update_job(rec["id"],"failed",rec["processing_error"])
+
+
+@app.get("/api/ocr/diagnostics")
+def ocr_diagnostics():
+    binary=shutil.which("tesseract")
+    result={"tesseract_binary":binary,"python_packages":{},"available_languages":[],"ready":False}
+    for package in ("PIL","pytesseract"):
+        try:
+            __import__(package)
+            result["python_packages"][package]=True
+        except ImportError:
+            result["python_packages"][package]=False
+    if binary and result["python_packages"]["PIL"] and result["python_packages"]["pytesseract"]:
+        try:
+            import pytesseract
+            result["available_languages"]=pytesseract.get_languages(config="")
+            result["ready"]=True
+        except Exception as exc:
+            result["error"]=str(exc)
+    result["note"]="OCR readiness depends on installed Tesseract language data. Missing language packs are not downloaded automatically."
+    return result
