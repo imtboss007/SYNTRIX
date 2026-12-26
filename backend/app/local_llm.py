@@ -110,4 +110,5 @@ def generate_expert_synopsis(evidence, template, model=None):
     return {"engine":"local_ollama","model":model,"template":template.get("id","professional"),
       "report":report,"citation_validation":validation,"evidence_lines_supplied":len(bounded),
       "context_truncated":len(bounded)<len(evidence),
+      "source_lines_truncated":sum(1 for x in bounded if x.get("source_text_truncated")),
       "notice":"Locally generated draft. Citation references are checked against supplied evidence, but model interpretation must still be reviewed by a human."}
