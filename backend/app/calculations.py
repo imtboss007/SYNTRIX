@@ -53,6 +53,34 @@ def calculate(payload):
           "gain_or_loss":str(result.quantize(CENT,rounding=ROUND_HALF_UP)),
           "classification":"gain" if result>=0 else "loss",
           "assumptions":["Tax treatment and unentered transaction costs are excluded."]}
+    if operation=="property_value":
+        area=D(payload.get("area"),"area")
+        rate=D(payload.get("rate_per_unit"),"rate_per_unit")
+        additional=D(payload.get("additional_costs",0),"additional_costs")
+        if area<=0 or rate<0 or additional<0:
+            raise ValueError("area must be positive; rate_per_unit and additional_costs cannot be negative.")
+        base=area*rate
+        return {"operation":operation,"inputs":{"area":str(area),"rate_per_unit":str(rate),"additional_costs":str(additional)},
+          "formula":"indicative base value = area × entered rate per area unit",
+          "area_value":str(base.quantize(CENT,rounding=ROUND_HALF_UP)),
+          "total_with_entered_costs":str((base+additional).quantize(CENT,rounding=ROUND_HALF_UP)),
+          "assumptions":["Area and rate must use matching units (for example, sq ft and INR per sq ft).",
+            "This is arithmetic, not a property valuation opinion."]}
+    if operation=="roi_percent":
+        investment=D(payload.get("investment"),"investment")
+        gain=D(payload.get("gain"),"gain")
+        if investment<=0: raise ValueError("investment must be greater than zero.")
+        return {"operation":operation,"inputs":{"investment":str(investment),"gain":str(gain)},
+          "formula":"ROI % = gain ÷ investment × 100",
+          "roi_percentage":str((gain/investment*Decimal(100)).quantize(Decimal("0.0001"),rounding=ROUND_HALF_UP))}
+    if operation=="rental_yield_percent":
+        annual_rent=D(payload.get("annual_rent"),"annual_rent")
+        property_value=D(payload.get("property_value"),"property_value")
+        if annual_rent<0 or property_value<=0: raise ValueError("annual_rent cannot be negative and property_value must be positive.")
+        return {"operation":operation,"inputs":{"annual_rent":str(annual_rent),"property_value":str(property_value)},
+          "formula":"gross rental yield % = annual rent ÷ property value × 100",
+          "gross_rental_yield_percentage":str((annual_rent/property_value*Decimal(100)).quantize(Decimal("0.0001"),rounding=ROUND_HALF_UP)),
+          "assumptions":["Gross yield excludes vacancy, tax, maintenance, financing and transaction costs."]}
     principal=D(payload.get("principal"),"principal")
     if principal<=0: raise ValueError("principal must be greater than zero.")
     annual_rate=D(payload.get("annual_rate_percent"),"annual_rate_percent")
@@ -97,4 +125,4 @@ def calculate(payload):
           "total_interest":str(total_interest.quantize(CENT,rounding=ROUND_HALF_UP)),
           "total_payment":str(total_paid.quantize(CENT,rounding=ROUND_HALF_UP)),
           "amortisation_schedule":schedule,"assumptions":["Monthly reducing-balance method","Constant annual nominal rate divided by 12","No fees, insurance, penalties or rate resets"]}
-    raise ValueError("operation must be simple_interest, compound_interest, emi, transaction_total, ownership_percentage or equity_value or gain_loss.")
+    raise ValueError("operation must be simple_interest, compound_interest, emi, transaction_total, ownership_percentage equity_value, gain_loss, property_value, roi_percent or rental_yield_percent.")
