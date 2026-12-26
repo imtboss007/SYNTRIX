@@ -10,7 +10,7 @@ def _validate_citations(report, evidence):
     checked=0
     valid=0
     invalid=[]
-    for section in ("facts","key_findings","timeline","conflicts","calculations"):
+    for section in ("executive_summary","facts","key_findings","timeline","conflicts","calculations"):
         items=report.get(section,[])
         if not isinstance(items,list):
             report[section]=[]
@@ -63,7 +63,7 @@ def generate_expert_synopsis(evidence, template, model=None):
     instructions={
       "template":template.get("name","Professional Synopsis"),
       "required_output":{
-        "executive_summary":["string"],
+        "executive_summary":[{"claim":"string","citations":[{"document_id":"string","location":"string","line":1}]}],
         "facts":[{"claim":"string","citations":[{"document_id":"string","location":"string","line":1}]}],
         "key_findings":[{"finding":"string","citations":[{"document_id":"string","location":"string","line":1}]}],
         "timeline":[{"event":"string","date":"string","citations":[{"document_id":"string","location":"string","line":1}]}],
