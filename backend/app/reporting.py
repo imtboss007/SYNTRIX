@@ -60,7 +60,15 @@ def make_synopsis_pdf(report, path):
         chart.bars[0].fillColor = blue
         drawing.add(chart)
         story.append(drawing)
-    story.append(Paragraph("4. Extracted financial figures", styles["SynH1"]))
+    story.append(Paragraph("4. Specialist checklist review", styles["SynH1"]))
+    for specialist in report.get("specialist_analysis", {}).get("results", []):
+        story.append(Paragraph(escape(specialist["specialist"]), styles["Heading3"]))
+        for check in specialist["checks"]:
+            story.append(Paragraph("• " + escape(check["item"]) + " — " + escape(check["status"]), styles["SynBody"]))
+            for evidence in check["evidence"][:5]:
+                story.append(Paragraph(escape(evidence["document"]) + " | " + escape(evidence["location"]) +
+                    " | line " + str(evidence["line"]) + ": " + escape(evidence["text"]), styles["SynSmall"]))
+    story.append(Paragraph("5. Extracted financial figures", styles["SynH1"]))
     if report["financial_figures"]:
         data = [[Paragraph("<b>Value</b>", styles["SynCell"]), Paragraph("<b>Source</b>", styles["SynCell"]),
                  Paragraph("<b>Location</b>", styles["SynCell"])]]
