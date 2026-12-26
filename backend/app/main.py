@@ -1,6 +1,6 @@
 from __future__ import annotations
 from fastapi import FastAPI, UploadFile, File, HTTPException, Request, BackgroundTasks
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, FileResponse
 from pathlib import Path
 from datetime import datetime, timezone
 import hashlib, re, uuid, sqlite3, json, shutil
@@ -9,7 +9,7 @@ BASE = Path(__file__).resolve().parents[2]
 DATA = BASE / "data"
 DATA.mkdir(exist_ok=True)
 DB_PATH = DATA / "syntrix.sqlite3"
-app = FastAPI(title="SYNTRIX", version="0.4.0")
+app = FastAPI(title="SYNTRIX", version="0.5.0")
 records: dict[str, dict] = {}
 ALLOWED = {".pdf", ".docx", ".xlsx", ".txt", ".csv", ".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp"}
 MAX_FILE_BYTES = 1024 * 1024 * 1024  # configurable 1 GiB per-file guard; not a promise of processing speed
@@ -161,7 +161,7 @@ def home():
 
 @app.get("/api/health")
 def health():
-    return {"status":"ok","product":"SYNTRIX","version":"0.4.0","database":"sqlite"}
+    return {"status":"ok","product":"SYNTRIX","version":"0.5.0","database":"sqlite"}
 
 @app.post("/api/upload")
 async def upload(files: list[UploadFile] = File(...), ocr_languages: str = "eng"):
@@ -414,3 +414,154 @@ def document_tables(doc_id: str):
       {"location":chunk["location"],"method":chunk.get("method"),"text":chunk["text"],
        "cell_references":bool(chunk.get("cell_references"))}
       for chunk in rec["chunks"] if chunk.get("method")=="table_extraction"]}
+
+# Deterministic synopsis and editable professional DOCX report generation.
+REPORTS = DATA / "reports"
+REPORTS.mkdir(exist_ok=True)
+
+def build_synopsis(document_ids=None, title="Document Synopsis"):
+    selected = [r for r in records.values() if not document_ids or r["id"] in set(document_ids)]
+    evidence = []
+    for rec in selected:
+        for chunk in rec.get("chunks", []):
+            for line_no, line in enumerate(chunk.get("text", "").splitlines(), 1):
+                text = line.strip()
+                if not text:
+                    continue
+                evidence.append({
+                    "document_id": rec["id"], "document": rec["filename"],
+                    "category": rec["category"], "location": chunk["location"],
+                    "line": line_no, "method": chunk.get("method", "unknown"),
+                    "text": text, "dates": extract_entities(text)["dates"],
+                    "amounts": extract_entities(text)["amounts"]
+                })
+    amount_map = {}
+    date_map = {}
+    for item in evidence:
+        for value in item["amounts"]:
+            amount_map.setdefault(value, []).append(item)
+        for value in item["dates"]:
+            date_map.setdefault(value, []).append(item)
+    repeated_amounts = {k:v for k,v in amount_map.items() if len(v)>1}
+    repeated_dates = {k:v for k,v in date_map.items() if len(v)>1}
+    categories = {}
+    for rec in selected:
+        categories[rec["category"]] = categories.get(rec["category"], 0) + 1
+    return {
+        "title": title, "generated_at": datetime.now(timezone.utc).isoformat(),
+        "document_count": len(selected), "categories": categories,
+        "executive_summary": [
+            f"{len(selected)} source document(s) selected.",
+            f"{len(evidence)} non-empty evidence line(s) extracted.",
+            "This report organises source text; it does not establish truth, legal conclusions, creditworthiness or valuation."
+        ],
+        "key_evidence": evidence[:1000],
+        "financial_figures": [{"value":k,"references":[{"document":x["document"],"location":x["location"],"line":x["line"]} for x in v]} for k,v in amount_map.items()],
+        "timeline_candidates": [{"date":k,"references":[{"document":x["document"],"location":x["location"],"line":x["line"],"text":x["text"]} for x in v]} for k,v in date_map.items()],
+        "repeated_values": {
+            "amounts_repeated_across_evidence": [{"value":k,"references":[{"document":x["document"],"location":x["location"],"line":x["line"]} for x in v]} for k,v in repeated_amounts.items()],
+            "dates_repeated_across_evidence": [{"value":k,"references":[{"document":x["document"],"location":x["location"],"line":x["line"]} for x in v]} for k,v in repeated_dates.items()],
+            "interpretation": "Repeated values are not necessarily conflicts. Confirm context and source authority manually."
+        },
+        "limitations": [
+            "No independent external verification was performed.",
+            "No absent value has been inferred; missing facts should be treated as not found in uploaded documents.",
+            "Pattern-extracted amounts and dates are candidates and may include false positives.",
+            "Repeated values are surfaced for review, not automatically resolved."
+        ],
+        "sources": [{"id":r["id"],"filename":r["filename"],"category":r["category"],"language_hint":r["language_hint"],"status":r["status"]} for r in selected]
+    }
+
+@app.post("/api/synopsis/structured")
+def structured_synopsis(payload: dict):
+    ids = payload.get("document_ids")
+    if ids is not None and (not isinstance(ids,list) or any(x not in records for x in ids)):
+        raise HTTPException(400,"document_ids must be a list of existing document IDs.")
+    return build_synopsis(ids, str(payload.get("title","Document Synopsis")))
+
+def make_synopsis_docx(report: dict, path: Path):
+    from docx import Document
+    from docx.shared import Inches, Pt, RGBColor
+    from docx.enum.text import WD_ALIGN_PARAGRAPH
+    from docx.enum.section import WD_SECTION
+    doc = Document()
+    sec = doc.sections[0]
+    sec.top_margin = Inches(0.72); sec.bottom_margin = Inches(0.72)
+    sec.left_margin = Inches(0.78); sec.right_margin = Inches(0.78)
+    normal = doc.styles["Normal"]
+    normal.font.name = "Aptos"; normal.font.size = Pt(9.5)
+    normal.font.color.rgb = RGBColor(43, 54, 72)
+    for style_name, size, color in [("Title",25,(20,43,76)),("Heading 1",16,(20,65,105)),("Heading 2",11,(30,92,130))]:
+        st=doc.styles[style_name]; st.font.name="Aptos Display"; st.font.size=Pt(size); st.font.bold=True
+        st.font.color.rgb=RGBColor(*color)
+    header=sec.header.paragraphs[0]
+    header.text="SYNTRIX  |  DOCUMENT INTELLIGENCE"
+    header.alignment=WD_ALIGN_PARAGRAPH.RIGHT
+    for run in header.runs:
+        run.font.size=Pt(8); run.font.color.rgb=RGBColor(105,119,139)
+    footer=sec.footer.paragraphs[0]
+    footer.text="CONFIDENTIAL WORKSPACE OUTPUT  •  Evidence-linked synopsis  •  Verify against original sources"
+    footer.alignment=WD_ALIGN_PARAGRAPH.CENTER
+    for run in footer.runs:
+        run.font.size=Pt(7); run.font.color.rgb=RGBColor(115,126,142)
+    p=doc.add_paragraph(style="Title"); p.add_run(report["title"])
+    p=doc.add_paragraph()
+    p.add_run("Generated: ").bold=True; p.add_run(report["generated_at"])
+    p=doc.add_paragraph()
+    p.add_run("Coverage: ").bold=True; p.add_run(f'{report["document_count"]} document(s)')
+    doc.add_heading("1. Executive overview",level=1)
+    for line in report["executive_summary"]: doc.add_paragraph(line,style="List Bullet")
+    doc.add_heading("2. Source register",level=1)
+    table=doc.add_table(rows=1, cols=4); table.style="Light Shading Accent 1"
+    for cell,text in zip(table.rows[0].cells,["Source file","Category","Language hint","Status"]): cell.text=text
+    for source in report["sources"]:
+        cells=table.add_row().cells
+        for cell,text in zip(cells,[source["filename"],source["category"],source["language_hint"],source["status"]]): cell.text=str(text)
+    doc.add_heading("3. Extracted financial figures",level=1)
+    if report["financial_figures"]:
+        table=doc.add_table(rows=1,cols=3); table.style="Light Shading Accent 1"
+        for cell,text in zip(table.rows[0].cells,["Extracted value","Source","Location / line"]): cell.text=text
+        for item in report["financial_figures"]:
+            for ref in item["references"]:
+                cells=table.add_row().cells
+                cells[0].text=item["value"]; cells[1].text=ref["document"]; cells[2].text=f'{ref["location"]} / line {ref["line"]}'
+    else: doc.add_paragraph("Not found in uploaded documents.")
+    doc.add_heading("4. Timeline candidates",level=1)
+    if report["timeline_candidates"]:
+        for item in report["timeline_candidates"]:
+            doc.add_heading(item["date"],level=2)
+            for ref in item["references"]:
+                p=doc.add_paragraph(style="List Bullet")
+                p.add_run(f'{ref["document"]} — {ref["location"]}, line {ref["line"]}: ').bold=True
+                p.add_run(ref["text"])
+    else: doc.add_paragraph("Not found in uploaded documents.")
+    doc.add_heading("5. Evidence excerpts",level=1)
+    for item in report["key_evidence"]:
+        p=doc.add_paragraph()
+        p.paragraph_format.space_after=Pt(3)
+        p.add_run(f'{item["document"]} | {item["location"]} | line {item["line"]}').bold=True
+        doc.add_paragraph(item["text"])
+    doc.add_heading("6. Repeated values requiring review",level=1)
+    doc.add_paragraph(report["repeated_values"]["interpretation"])
+    for group_name in ["amounts_repeated_across_evidence","dates_repeated_across_evidence"]:
+        doc.add_heading(group_name.replace("_"," ").title(),level=2)
+        group=report["repeated_values"][group_name]
+        if not group: doc.add_paragraph("No repeated candidates detected.")
+        for item in group:
+            doc.add_paragraph(f'{item["value"]}: '+ "; ".join(f'{ref["document"]} ({ref["location"]}, line {ref["line"]})' for ref in item["references"]),style="List Bullet")
+    doc.add_heading("7. Scope and limitations",level=1)
+    for line in report["limitations"]: doc.add_paragraph(line,style="List Bullet")
+    doc.add_paragraph("Important: this synopsis is a structured index of extracted evidence, not a substitute for reviewing the complete original documents.")
+    doc.save(path)
+
+@app.post("/api/reports/synopsis.docx")
+def export_synopsis_docx(payload: dict):
+    ids=payload.get("document_ids")
+    if ids is not None and (not isinstance(ids,list) or any(x not in records for x in ids)):
+        raise HTTPException(400,"document_ids must be a list of existing document IDs.")
+    report=build_synopsis(ids,str(payload.get("title","Document Synopsis")))
+    report_id=str(uuid.uuid4())
+    path=REPORTS/f"syntrix-synopsis-{report_id}.docx"
+    make_synopsis_docx(report,path)
+    return FileResponse(path,media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                        filename="SYNTRIX-Document-Synopsis.docx")
