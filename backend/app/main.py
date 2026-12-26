@@ -133,9 +133,13 @@ def detect_language_hint(text: str):
     if re.search(r"[\u0900-\u097F]", text): return "hi-or-related-deva"
     if re.search(r"[\u0C00-\u0C7F]", text): return "te"
     if re.search(r"[\u0980-\u09FF]", text): return "bn"
+    if re.search(r"[\u0D00-\u0D7F]", text): return "ml"
+    if re.search(r"[\u0A00-\u0A7F]", text): return "pa"
+    if re.search(r"[\u0A80-\u0AFF]", text): return "gu"
+    if re.search(r"[\u0B00-\u0B7F]", text): return "or"
+    if re.search(r"[\u0600-\u06FF]", text): return "ar-or-related-arabic-script"
     if re.search(r"[A-Za-z]", text): return "en-or-latin-script"
     return "und"
-
 def extract_entities(text: str):
     dates = sorted(set(re.findall(
       r"\b(?:\d{1,2}[/-]\d{1,2}[/-](?:\d{2,4})|\d{4}-\d{2}-\d{2}|(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\s+\d{1,2},?\s+\d{4})\b",
