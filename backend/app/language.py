@@ -94,10 +94,14 @@ def translate_local(text: str, source: str, target: str):
         import argostranslate.translate
     except ImportError:
         raise RuntimeError("Optional offline translation is not installed. Install backend/requirements-language.txt and download the required Argos language pair.")
+    if source == target:
+        return text
     installed = argostranslate.translate.get_installed_languages()
     source_lang = next((x for x in installed if x.code == source),None)
     target_lang = next((x for x in installed if x.code == target),None)
     if not source_lang or not target_lang:
         raise RuntimeError(f"Offline translation pair {source}->{target} is not installed. Install its Argos model package locally.")
     translation = source_lang.get_translation(target_lang)
+    if translation is None:
+        raise RuntimeError(f"Argos model pair {source}->{target} is not installed. Install that model pair locally.")
     return translation.translate(text)
