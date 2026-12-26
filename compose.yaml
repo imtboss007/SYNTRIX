@@ -10,6 +10,7 @@ services:
       SYNTRIX_FONT_PATH: /usr/share/fonts/truetype/noto/NotoSans-Regular.ttf
       SYNTRIX_FONT_BOLD_PATH: /usr/share/fonts/truetype/noto/NotoSans-Bold.ttf
       TESSDATA_PREFIX: /usr/share/tesseract-ocr/5/tessdata
+      SYNTRIX_ARGOS_PAIRS: ${SYNTRIX_ARGOS_PAIRS:-hi->en,ta->en,kn->en,ml->en,te->en,bn->en,gu->en,pa->en,or->en,ar->en}
     volumes: [syntrix_data:/opt/syntrix/data]
     depends_on:
       ollama: { condition: service_healthy }
