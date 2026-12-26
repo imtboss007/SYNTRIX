@@ -14,7 +14,7 @@ BASE = Path(__file__).resolve().parents[2]
 DATA = BASE / "data"
 DATA.mkdir(exist_ok=True)
 DB_PATH = DATA / "syntrix.sqlite3"
-app = FastAPI(title="SYNTRIX", version="0.6.0")
+app = FastAPI(title="SYNTRIX", version="0.7.0")
 records: dict[str, dict] = {}
 ALLOWED = {".pdf", ".docx", ".xlsx", ".txt", ".csv", ".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp"}
 MAX_FILE_BYTES = int(os.getenv("SYNTRIX_MAX_FILE_BYTES", str(1024 * 1024 * 1024)))
@@ -52,6 +52,7 @@ def init_db():
             rec["chunks"] = json.loads(rec.pop("chunks_json"))
             rec["entities"] = json.loads(rec.pop("entities_json"))
             rec["classification_scores"] = rec["entities"].pop("__classification_scores", {})
+            rec["language_detection"] = rec["entities"].pop("__language_detection", {"code":rec["language_hint"],"name":"Stored language hint","confidence":0.0,"method":"stored_hint"})
             if "__processing_error" in rec["entities"]:
                 rec["processing_error"] = rec["entities"].pop("__processing_error")
             records[rec["id"]] = rec
@@ -65,7 +66,7 @@ def persist(rec: dict):
           VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
           (rec["id"],rec["filename"],rec["type"],rec["bytes"],rec["sha256"],rec["uploaded_at"],
            rec["status"],rec["ocr_languages"],json.dumps(rec["chunks"],ensure_ascii=False),
-           rec["category"],rec["language_hint"],json.dumps({**rec["entities"], "__classification_scores": rec.get("classification_scores", {}), **({"__processing_error": rec["processing_error"]} if rec.get("processing_error") else {})},ensure_ascii=False)))
+           rec["category"],rec["language_hint"],json.dumps({**rec["entities"], "__classification_scores": rec.get("classification_scores", {}), **({"__processing_error": rec["processing_error"]} if rec.get("processing_error") else {}), "__language_detection": rec.get("language_detection", {})},ensure_ascii=False)))
         db.commit()
 
 def workspace_reserved_bytes():
@@ -170,7 +171,7 @@ def home():
 
 @app.get("/api/health")
 def health():
-    return {"status":"ok","product":"SYNTRIX","version":"0.6.0","database":"sqlite"}
+    return {"status":"ok","product":"SYNTRIX","version":"0.7.0","database":"sqlite","workspace_limit_bytes":MAX_WORKSPACE_BYTES}
 
 @app.post("/api/upload")
 async def upload(files: list[UploadFile] = File(...), ocr_languages: str = "eng"):
@@ -244,7 +245,7 @@ def document_analysis(doc_id: str):
     r = records.get(doc_id)
     if not r: raise HTTPException(404,"Document not found")
     return {"id":doc_id,"filename":r["filename"],"category":r["category"],
-            "language_hint":r["language_hint"],"entities":r["entities"],
+            "language_hint":r["language_hint"],"language_detection":r.get("language_detection",{}),"entities":r["entities"],
             "classification_scores":r.get("classification_scores",{}),
             "extraction_locations":[{"location":c["location"],"method":c.get("method")} for c in r["chunks"]]}
 
@@ -253,6 +254,7 @@ def overview():
     cats={}
     for r in records.values(): cats[r["category"]]=cats.get(r["category"],0)+1
     return {"document_count":len(records),"total_bytes":sum(r["bytes"] for r in records.values()),
+            "workspace_limit_bytes":MAX_WORKSPACE_BYTES,"workspace_remaining_bytes":max(0,MAX_WORKSPACE_BYTES-workspace_reserved_bytes()),
             "categories":cats,"database":"sqlite","external_verification":"disabled"}
 
 @app.post("/api/synopsis")
