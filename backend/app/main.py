@@ -3,8 +3,12 @@ from fastapi import FastAPI, UploadFile, File, HTTPException, Request, Backgroun
 from fastapi.responses import HTMLResponse, FileResponse
 from pathlib import Path
 from datetime import datetime, timezone
-import hashlib, re, uuid, sqlite3, json, shutil
+import hashlib, re, uuid, sqlite3, json, shutil, threading
 from decimal import Decimal, InvalidOperation
+from app.language import detect_language as identify_language
+from app.specialists import analyse_specialists
+from app.calculations import calculate as calculate_financial
+from app.templates import get_template, TEMPLATES
 
 BASE = Path(__file__).resolve().parents[2]
 DATA = BASE / "data"
@@ -27,6 +31,11 @@ def init_db():
             expected_size INTEGER NOT NULL, expected_sha256 TEXT, chunk_size INTEGER NOT NULL,
             ocr_languages TEXT NOT NULL, uploaded_chunks_json TEXT NOT NULL,
             status TEXT NOT NULL, created_at TEXT NOT NULL
+        )""")
+        db.execute("""CREATE TABLE IF NOT EXISTS processing_jobs (
+            document_id TEXT PRIMARY KEY, session_id TEXT NOT NULL,
+            status TEXT NOT NULL, error TEXT, created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
         )""")
         db.execute("""CREATE TABLE IF NOT EXISTS documents (
             id TEXT PRIMARY KEY, filename TEXT NOT NULL, type TEXT NOT NULL,
@@ -128,19 +137,8 @@ def classify_document(text: str, filename: str):
     return {"category": category, "scores": scores}
 
 def detect_language_hint(text: str):
-    # Script-based hint only; not full language identification or translation.
-    if re.search(r"[\u0B80-\u0BFF]", text): return "ta"
-    if re.search(r"[\u0C80-\u0CFF]", text): return "kn"
-    if re.search(r"[\u0900-\u097F]", text): return "hi-or-related-deva"
-    if re.search(r"[\u0C00-\u0C7F]", text): return "te"
-    if re.search(r"[\u0980-\u09FF]", text): return "bn"
-    if re.search(r"[\u0D00-\u0D7F]", text): return "ml"
-    if re.search(r"[\u0A00-\u0A7F]", text): return "pa"
-    if re.search(r"[\u0A80-\u0AFF]", text): return "gu"
-    if re.search(r"[\u0B00-\u0B7F]", text): return "or"
-    if re.search(r"[\u0600-\u06FF]", text): return "ar-or-related-arabic-script"
-    if re.search(r"[A-Za-z]", text): return "en-or-latin-script"
-    return "und"
+    return identify_language(text).get("code","und")
+
 def extract_entities(text: str):
     dates = sorted(set(re.findall(
       r"\b(?:\d{1,2}[/-]\d{1,2}[/-](?:\d{2,4})|\d{4}-\d{2}-\d{2}|(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\s+\d{1,2},?\s+\d{4})\b",
@@ -342,17 +340,29 @@ async def put_upload_chunk(session_id: str, chunk_index: int, request: Request):
         save_session(session)
     return {"session_id":session_id,"received_chunk":chunk_index,"received_chunks":len(session["uploaded_chunks"]),"total_chunks":total}
 
+def update_job(doc_id: str, status: str, error=None):
+    with connect() as db:
+        db.execute("UPDATE processing_jobs SET status=?,error=?,updated_at=? WHERE document_id=?",
+          (status,error,datetime.now(timezone.utc).isoformat(),doc_id))
+        db.commit()
+
 def process_uploaded_document(doc_id: str, stored_path: str, suffix: str, languages: str, session_id: str):
     rec=records.get(doc_id)
     if not rec: return
+    update_job(doc_id,"processing")
+    rec["status"]="processing"
+    persist(rec)
     try:
         chunks=extract_text(Path(stored_path),suffix,languages)
         text=full_text(chunks)
         classification=classify_document(text,rec["filename"])
+        language=identify_language(text)
         rec.update({"chunks":chunks,"status":"processed" if text.strip() else "no_text_extracted",
           "category":classification["category"],"classification_scores":classification["scores"],
-          "language_hint":detect_language_hint(text),"entities":extract_entities(text)})
+          "language_hint":language["code"],"language_detection":language,
+          "entities":extract_entities(text)})
         persist(rec)
+        update_job(doc_id,"completed")
         session=load_session(session_id)
         if session:
             session["status"]="completed"
@@ -361,6 +371,7 @@ def process_uploaded_document(doc_id: str, stored_path: str, suffix: str, langua
         rec["status"]="failed"
         rec["processing_error"]=str(exc)
         persist(rec)
+        update_job(doc_id,"failed",str(exc))
         session=load_session(session_id)
         if session:
             session["status"]="failed"
@@ -396,6 +407,11 @@ def complete_upload(session_id: str, background_tasks: BackgroundTasks):
       "ocr_languages":session["ocr_languages"],"category":"general","classification_scores":{},
       "language_hint":"und","entities":{}}
     records[doc_id]=rec; persist(rec)
+    now=datetime.now(timezone.utc).isoformat()
+    with connect() as db:
+        db.execute("INSERT OR REPLACE INTO processing_jobs(document_id,session_id,status,error,created_at,updated_at) VALUES(?,?,?,?,?,?)",
+          (doc_id,session_id,"queued",None,now,now))
+        db.commit()
     session["status"]="queued"; save_session(session)
     background_tasks.add_task(process_uploaded_document,doc_id,str(stored),session["suffix"],session["ocr_languages"],session_id)
     return {"session_id":session_id,"document_id":doc_id,"status":"queued","message":"Processing scheduled in the API process."}
