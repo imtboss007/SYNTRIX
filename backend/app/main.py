@@ -1,5 +1,5 @@
 from __future__ import annotations
-from fastapi import FastAPI, UploadFile, File, HTTPException
+from fastapi import FastAPI, UploadFile, File, HTTPException, Request, BackgroundTasks
 from fastapi.responses import HTMLResponse
 from pathlib import Path
 from datetime import datetime, timezone
@@ -21,6 +21,12 @@ def connect():
 
 def init_db():
     with connect() as db:
+        db.execute("""CREATE TABLE IF NOT EXISTS upload_sessions (
+            id TEXT PRIMARY KEY, filename TEXT NOT NULL, suffix TEXT NOT NULL,
+            expected_size INTEGER NOT NULL, expected_sha256 TEXT, chunk_size INTEGER NOT NULL,
+            ocr_languages TEXT NOT NULL, uploaded_chunks_json TEXT NOT NULL,
+            status TEXT NOT NULL, created_at TEXT NOT NULL
+        )""")
         db.execute("""CREATE TABLE IF NOT EXISTS documents (
             id TEXT PRIMARY KEY, filename TEXT NOT NULL, type TEXT NOT NULL,
             bytes INTEGER NOT NULL, sha256 TEXT NOT NULL UNIQUE, uploaded_at TEXT NOT NULL,
@@ -263,3 +269,133 @@ def search(q: str = ""):
                     out.append({"filename":r["filename"],"document_id":r["id"],
                                 "location":c["location"],"category":r["category"],"text":line.strip()})
     return {"results":out[:200]}
+
+# Resumable upload and background processing layer.
+UPLOADS = DATA / "upload_sessions"
+UPLOADS.mkdir(exist_ok=True)
+
+def save_session(session: dict):
+    with connect() as db:
+        db.execute("""INSERT OR REPLACE INTO upload_sessions
+          (id,filename,suffix,expected_size,expected_sha256,chunk_size,ocr_languages,uploaded_chunks_json,status,created_at)
+          VALUES (?,?,?,?,?,?,?,?,?,?)""",
+          (session["id"],session["filename"],session["suffix"],session["expected_size"],
+           session.get("expected_sha256"),session["chunk_size"],session["ocr_languages"],
+           json.dumps(session["uploaded_chunks"]),session["status"],session["created_at"]))
+        db.commit()
+
+def load_session(session_id: str):
+    with connect() as db:
+        row=db.execute("SELECT * FROM upload_sessions WHERE id=?",(session_id,)).fetchone()
+    if not row: return None
+    s=dict(row); s["uploaded_chunks"]=json.loads(s.pop("uploaded_chunks_json"))
+    return s
+
+@app.post("/api/uploads/init")
+def init_upload(payload: dict):
+    filename=str(payload.get("filename", "")).strip()
+    size=payload.get("size")
+    suffix=Path(filename).suffix.lower()
+    if not filename or suffix not in ALLOWED:
+        raise HTTPException(415,"A supported filename is required.")
+    if not isinstance(size,int) or size < 1 or size > MAX_FILE_BYTES:
+        raise HTTPException(413,"Upload size must be between 1 byte and the configured 1 GiB per-file limit.")
+    chunk_size=payload.get("chunk_size",4*1024*1024)
+    if not isinstance(chunk_size,int) or not 256*1024 <= chunk_size <= 16*1024*1024:
+        raise HTTPException(400,"chunk_size must be between 256 KiB and 16 MiB.")
+    expected_sha=payload.get("sha256")
+    if expected_sha and not re.fullmatch(r"[a-fA-F0-9]{64}",str(expected_sha)):
+        raise HTTPException(400,"sha256 must be a 64-character hexadecimal digest.")
+    sid=str(uuid.uuid4())
+    session={"id":sid,"filename":Path(filename).name,"suffix":suffix,"expected_size":size,
+      "expected_sha256":expected_sha.lower() if expected_sha else None,"chunk_size":chunk_size,
+      "ocr_languages":str(payload.get("ocr_languages","eng")),"uploaded_chunks":[],
+      "status":"uploading","created_at":datetime.now(timezone.utc).isoformat()}
+    (UPLOADS/f"{sid}.part").touch()
+    save_session(session)
+    return {"session_id":sid,"chunk_size":chunk_size,"total_chunks":(size+chunk_size-1)//chunk_size,"status":"uploading"}
+
+@app.put("/api/uploads/{session_id}/chunks/{chunk_index}")
+async def put_upload_chunk(session_id: str, chunk_index: int, request: Request):
+    session=load_session(session_id)
+    if not session: raise HTTPException(404,"Upload session not found")
+    if session["status"] != "uploading": raise HTTPException(409,"Upload session is not accepting chunks.")
+    total=(session["expected_size"]+session["chunk_size"]-1)//session["chunk_size"]
+    if chunk_index < 0 or chunk_index >= total: raise HTTPException(400,"Chunk index out of range.")
+    data=await request.body()
+    expected=min(session["chunk_size"],session["expected_size"]-chunk_index*session["chunk_size"])
+    if len(data)!=expected: raise HTTPException(400,f"Chunk size mismatch; expected {expected} bytes.")
+    path=UPLOADS/f"{session_id}.part"
+    with path.open("r+b") as stream:
+        stream.seek(chunk_index*session["chunk_size"]); stream.write(data)
+    if chunk_index not in session["uploaded_chunks"]:
+        session["uploaded_chunks"].append(chunk_index)
+        session["uploaded_chunks"].sort()
+        save_session(session)
+    return {"session_id":session_id,"received_chunk":chunk_index,"received_chunks":len(session["uploaded_chunks"]),"total_chunks":total}
+
+def process_uploaded_document(doc_id: str, stored_path: str, suffix: str, languages: str):
+    rec=records.get(doc_id)
+    if not rec: return
+    try:
+        chunks=extract_text(Path(stored_path),suffix,languages)
+        text=full_text(chunks)
+        classification=classify_document(text,rec["filename"])
+        rec.update({"chunks":chunks,"status":"processed" if text.strip() else "no_text_extracted",
+          "category":classification["category"],"classification_scores":classification["scores"],
+          "language_hint":detect_language_hint(text),"entities":extract_entities(text)})
+        persist(rec)
+    except Exception as exc:
+        rec["status"]="failed"
+        rec["processing_error"]=str(exc)
+        persist(rec)
+
+@app.post("/api/uploads/{session_id}/complete")
+def complete_upload(session_id: str, background_tasks: BackgroundTasks):
+    session=load_session(session_id)
+    if not session: raise HTTPException(404,"Upload session not found")
+    if session["status"] in {"queued","completed"}:
+        return {"session_id":session_id,"status":session["status"]}
+    total=(session["expected_size"]+session["chunk_size"]-1)//session["chunk_size"]
+    missing=sorted(set(range(total))-set(session["uploaded_chunks"]))
+    if missing: raise HTTPException(409,{"message":"Upload incomplete","missing_chunks":missing[:100]})
+    part=UPLOADS/f"{session_id}.part"
+    digest=hashlib.sha256()
+    with part.open("rb") as stream:
+        for block in iter(lambda:stream.read(1024*1024),b""): digest.update(block)
+    if part.stat().st_size != session["expected_size"]:
+        raise HTTPException(422,"Assembled upload size does not match the declared size.")
+    if session.get("expected_sha256") and digest.hexdigest()!=session["expected_sha256"]:
+        raise HTTPException(422,"SHA-256 verification failed.")
+    with connect() as db:
+        duplicate=db.execute("SELECT id,filename FROM documents WHERE sha256=?",(digest.hexdigest(),)).fetchone()
+    if duplicate:
+        session["status"]="completed"; save_session(session); part.unlink(missing_ok=True)
+        return {"session_id":session_id,"status":"duplicate","document_id":duplicate["id"]}
+    doc_id=str(uuid.uuid4()); stored=DATA/f"{doc_id}{session['suffix']}"
+    shutil.move(str(part),str(stored))
+    rec={"id":doc_id,"filename":session["filename"],"type":session["suffix"][1:],
+      "bytes":session["expected_size"],"sha256":digest.hexdigest(),
+      "uploaded_at":datetime.now(timezone.utc).isoformat(),"chunks":[],"status":"queued",
+      "ocr_languages":session["ocr_languages"],"category":"general","classification_scores":{},
+      "language_hint":"und","entities":{}}
+    records[doc_id]=rec; persist(rec)
+    session["status"]="queued"; save_session(session)
+    background_tasks.add_task(process_uploaded_document,doc_id,str(stored),session["suffix"],session["ocr_languages"])
+    return {"session_id":session_id,"document_id":doc_id,"status":"queued","message":"Processing scheduled in the API process."}
+
+@app.get("/api/uploads/{session_id}")
+def upload_status(session_id: str):
+    session=load_session(session_id)
+    if not session: raise HTTPException(404,"Upload session not found")
+    return {"session_id":session_id,"status":session["status"],"received_chunks":len(session["uploaded_chunks"]),
+      "total_chunks":(session["expected_size"]+session["chunk_size"]-1)//session["chunk_size"]}
+
+@app.get("/api/documents/{doc_id}/tables")
+def document_tables(doc_id: str):
+    rec=records.get(doc_id)
+    if not rec: raise HTTPException(404,"Document not found")
+    return {"document_id":doc_id,"filename":rec["filename"],"tables":[
+      {"location":chunk["location"],"method":chunk.get("method"),"text":chunk["text"],
+       "cell_references":bool(chunk.get("cell_references"))}
+      for chunk in rec["chunks"] if chunk.get("method")=="table_extraction"]}
