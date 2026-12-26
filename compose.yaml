@@ -11,7 +11,7 @@ services:
       SYNTRIX_FONT_BOLD_PATH: /usr/share/fonts/truetype/noto/NotoSans-Bold.ttf
       TESSDATA_PREFIX: /usr/share/tesseract-ocr/5/tessdata
       SYNTRIX_ARGOS_PAIRS: ${SYNTRIX_ARGOS_PAIRS:-hi->en,ta->en,kn->en,ml->en,te->en,bn->en,gu->en,pa->en,or->en,ar->en}
-    volumes: [syntrix_data:/opt/syntrix/data]
+    volumes: [syntrix_data:/opt/syntrix/data, syntrix_argos:/home/syntrix/.local/share/argos-translate]
     depends_on:
       ollama: { condition: service_healthy }
     expose: ["8000"]
@@ -60,6 +60,7 @@ services:
 volumes:
   syntrix_data:
   syntrix_models:
+  syntrix_argos:
   caddy_data:
   caddy_config:
 networks:
