@@ -44,7 +44,7 @@ async function upload(){
   msg.textContent='Upload and processing requests finished. Review document statuses below.';refresh();
  }catch(e){msg.textContent=e.message;refresh();}
 }
-async function refresh(){let d=await(await fetch('/api/documents')).json();document.getElementById('count').textContent=d.length;document.getElementById('size').textContent=fmt(d.reduce((a,x)=>a+x.bytes,0));document.getElementById('docs').className='';document.getElementById('docs').innerHTML=d.length?'<table class="table"><tr><th>File</th><th>Type</th><th>Category</th><th>Language</th><th>Size</th><th>Status</th></tr>'+d.map(x=>'<tr><td>'+esc(x.filename)+'</td><td>'+esc(x.type.toUpperCase())+'</td><td>'+esc(x.category)+'</td><td>'+esc(x.language_hint)+'</td><td>'+fmt(x.bytes)+'</td><td><span class="status">'+esc(x.status)+'</span></td></tr>').join('')+'</table>':'<div class="empty">No documents uploaded yet.</div>'}
+async function refresh(){let d=await(await fetch('/api/documents')).json();document.getElementById('count').textContent=d.length;document.getElementById('size').textContent=fmt(d.reduce((a,x)=>a+x.bytes,0));document.getElementById('docs').className='';document.getElementById('docs').innerHTML=d.length?'<table class="table"><tr><th>File</th><th>Type</th><th>Category</th><th>Language</th><th>Size</th><th>Status</th><th>Action</th></tr>'+d.map(x=>'<tr><td>'+esc(x.filename)+'</td><td>'+esc(x.type.toUpperCase())+'</td><td>'+esc(x.category)+'</td><td>'+esc(x.language_hint)+'</td><td>'+fmt(x.bytes)+'</td><td><span class="status">'+esc(x.status)+'</span></td><td><button class="secondary" onclick="translateDocument(\''+esc(x.id)+'\')">Translate to English</button></td></tr>').join('')+'</table>':'<div class="empty">No documents uploaded yet.</div>'}
 async function synopsis(){let q=document.getElementById('question').value.trim();if(!q)return;let box=document.getElementById('syn');box.textContent='Searching…';let r=await fetch('/api/synopsis',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:q})}),d=await r.json();box.innerHTML='<b>'+esc(d.result)+'</b><p class="note">'+esc(d.notice)+'</p>'+(d.evidence.length?d.evidence.map(e=>'<div class="item"><b>'+esc(e.document)+' · '+esc(e.location)+'</b><p>'+esc(e.text)+'</p></div>').join(''):'<div class="empty">Not found in uploaded documents.</div>')}
 async function exportSynopsis(button){ if(button){button.disabled=true;button.textContent='Preparing report…'}
  try{
@@ -115,6 +115,14 @@ async function runCalculation(){
   const r=await fetch('/api/analysis/calculate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
   const d=await r.json();if(!r.ok)throw Error(d.detail||'Calculation failed');
   const v=d.result;box.innerHTML='<b>'+esc(v.operation.replaceAll('_',' '))+'</b><pre style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px">'+esc(JSON.stringify(v,null,2))+'</pre><p class="note">'+esc(d.warning)+'</p>';
+ }catch(e){box.textContent=e.message}
+}
+async function translateDocument(id){
+ const box=document.getElementById('translation-result');box.textContent='Translating uploaded document…';
+ try{
+  const r=await fetch('/api/documents/'+encodeURIComponent(id)+'/translate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({source:'auto',target:'en'})});
+  const d=await r.json();if(!r.ok)throw Error(d.detail||'Document translation failed');
+  box.innerHTML=d.translated_chunks.map(x=>'<div class="item"><b>'+esc(x.location)+' · '+esc(x.source_language)+' → '+esc(x.target_language)+'</b><p>'+esc(x.translated_text)+'</p></div>').join('')+'<p class="note">'+esc(d.notice)+'</p>';
  }catch(e){box.textContent=e.message}
 }
 async function translateLocal(){
