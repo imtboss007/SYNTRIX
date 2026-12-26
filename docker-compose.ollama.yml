@@ -1,0 +1,12 @@
+services:
+  ollama:
+    image: ollama/ollama:latest
+    container_name: syntrix-ollama
+    ports:
+      - "127.0.0.1:11434:11434"
+    volumes:
+      - syntrix_ollama:/root/.ollama
+    restart: unless-stopped
+
+volumes:
+  syntrix_ollama:
