@@ -62,3 +62,12 @@ def test_invalid_calculation_is_rejected():
     response=TestClient(app).post("/api/analysis/calculate",json={
         "operation":"emi","principal":"-1","annual_rate_percent":"12","months":12})
     assert response.status_code==400
+
+
+def test_transaction_and_equity_calculations():
+    sale=calculate({"operation":"transaction_total","quantity":"3","unit_price":"250","additional_costs":"50"})
+    assert sale["total_consideration"]=="800.00"
+    ownership=calculate({"operation":"ownership_percentage","shares_owned":"250","total_shares":"1000"})
+    assert ownership["ownership_percentage"]=="25.0000"
+    value=calculate({"operation":"equity_value","shares":"100","price_per_share":"12.5"})
+    assert value["equity_value"]=="1250.00"
