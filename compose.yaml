@@ -32,6 +32,7 @@ services:
     restart: "no"
     environment:
       MODEL: ${SYNTRIX_OLLAMA_MODEL:-qwen2.5:3b}
+      OLLAMA_HOST: http://ollama:11434
     volumes: [syntrix_models:/root/.ollama]
     entrypoint: ["/bin/sh","-c"]
     command: ["until ollama list >/dev/null 2>&1; do sleep 2; done; ollama pull \"$${MODEL}\""]
