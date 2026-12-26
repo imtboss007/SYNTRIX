@@ -16,7 +16,7 @@ DATA.mkdir(exist_ok=True)
 DB_PATH = DATA / "syntrix.sqlite3"
 app = FastAPI(title="SYNTRIX", version="0.7.0")
 records: dict[str, dict] = {}
-ALLOWED = {".pdf", ".docx", ".xlsx", ".txt", ".csv", ".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp"}
+ALLOWED = {".pdf", ".docx", ".pptx", ".xlsx", ".txt", ".csv", ".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp"}
 MAX_FILE_BYTES = int(os.getenv("SYNTRIX_MAX_FILE_BYTES", str(1024 * 1024 * 1024)))
 MAX_WORKSPACE_BYTES = int(os.getenv("SYNTRIX_MAX_WORKSPACE_BYTES", str(1024 * 1024 * 1024)))
 
@@ -105,6 +105,21 @@ def extract_text(path: Path, suffix: str, languages: str = "eng"):
                         chunks.append({"location": f"Page {i+1}", "text": text, "method": "ocr"})
                     except ImportError:
                         chunks.append({"location": f"Page {i+1}", "text": "", "method": "ocr_unavailable"})
+    elif suffix == ".pptx":
+        from pptx import Presentation
+        presentation=Presentation(path)
+        for slide_no,slide in enumerate(presentation.slides,1):
+            parts=[]
+            for shape in slide.shapes:
+                if getattr(shape,"has_text_frame",False):
+                    value=shape.text.strip()
+                    if value: parts.append(value)
+                if getattr(shape,"has_table",False):
+                    for row_no,row in enumerate(shape.table.rows,1):
+                        cells=[f"R{row_no}C{col_no}={cell.text.strip()}" for col_no,cell in enumerate(row.cells,1) if cell.text.strip()]
+                        if cells: parts.append(" | ".join(cells))
+            if parts:
+                chunks.append({"location":f"Slide {slide_no}","text":"\n".join(parts),"method":"native_text"})
     elif suffix == ".docx":
         from docx import Document
         doc = Document(path)
