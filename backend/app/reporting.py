@@ -98,7 +98,7 @@ def make_synopsis_pdf(report, path):
         story.append(Paragraph("Not found in uploaded documents.", styles["SynBody"]))
     reconciliation = report.get("financial_reconciliation", {})
     conflicts = reconciliation.get("potential_conflicts", [])
-    story.append(Paragraph("5. Financial reconciliation review", styles["SynH1"]))
+    story.append(Paragraph("7. Financial reconciliation review", styles["SynH1"]))
     story.append(Paragraph("Amount candidates: " + str(reconciliation.get("amount_candidate_count", 0)) +
         " | Potential review flags: " + str(len(conflicts)), styles["SynBody"]))
     for conflict in conflicts:
@@ -109,7 +109,7 @@ def make_synopsis_pdf(report, path):
             story.append(Paragraph(escape(value["value"]) + ": " + escape(refs), styles["SynSmall"]))
     if not conflicts:
         story.append(Paragraph("No heuristic same-label differing-value review flags were detected.", styles["SynBody"]))
-    story.append(Paragraph("6. Timeline candidates", styles["SynH1"]))
+    story.append(Paragraph("8. Timeline candidates", styles["SynH1"]))
     for item in report["timeline_candidates"]:
         story.append(Paragraph("<b>" + escape(item["date"]) + "</b>", styles["SynBody"]))
         for ref in item["references"]:
@@ -117,14 +117,14 @@ def make_synopsis_pdf(report, path):
                 ", line " + str(ref["line"]) + ": " + escape(ref["text"]), styles["SynSmall"]))
     if not report["timeline_candidates"]:
         story.append(Paragraph("Not found in uploaded documents.", styles["SynBody"]))
-    story.append(Paragraph("7. Evidence excerpts", styles["SynH1"]))
+    story.append(Paragraph("9. Evidence excerpts", styles["SynH1"]))
     for item in report["key_evidence"][:500]:
         story.append(KeepTogether([
             Paragraph("<b>" + escape(item["document"]) + " | " + escape(item["location"]) +
                 " | line " + str(item["line"]) + "</b>", styles["SynSmall"]),
             Paragraph(escape(item["text"]), styles["SynBody"])
         ]))
-    story.append(Paragraph("8. Scope and limitations", styles["SynH1"]))
+    story.append(Paragraph("10. Scope and limitations", styles["SynH1"]))
     story.extend(Paragraph("• " + escape(line), styles["SynBody"]) for line in report["limitations"])
     def draw_page(canvas, doc):
         canvas.saveState()
