@@ -33,10 +33,12 @@
 ## Implemented increments
 - Resumable upload sessions with SHA-256 verification and 1 GiB configurable total workspace reservation.
 - SQLite processing-job ledger with startup recovery of queued/interrupted work; workers still execute inside the API process.
-- Optional Lingua language identification and Argos offline translation integration.
+- Optional Lingua language identification and Argos offline translation integration, including source-location-preserving document translation.
+- Tamil, Kannada and Hindi domain vocabulary in the initial classifier fallback.
 - Domain checklist modules for loan/banking, property, equity, legal and financial records.
-- Explicit-input simple-interest, compound-interest and EMI calculators.
-- Selectable professional, loan, property, legal, equity and financial report profiles.
+- Explicit-input simple-interest, compound-interest and EMI calculators, plus transaction consideration, ownership percentage, equity value and gain/loss arithmetic.
+- Selectable professional, loan, property, legal, equity and financial report profiles with template-specific evidence sections and theme colours.
+- Configurable Unicode TTF font embedding in PDF reports.
 - PDF and DOCX outputs with source references, category chart, specialist checklist results and selected theme.
 
 ## Remaining production hardening
