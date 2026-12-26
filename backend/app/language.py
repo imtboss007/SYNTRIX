@@ -90,12 +90,12 @@ def detect_language(text: str):
     return {"code":"und","name":"Undetermined","confidence":0.0,"method":"fallback"}
 
 def translate_local(text: str, source: str, target: str):
+    if source == target:
+        return text
     try:
         import argostranslate.translate
     except ImportError:
         raise RuntimeError("Optional offline translation is not installed. Install backend/requirements-language.txt and download the required Argos language pair.")
-    if source == target:
-        return text
     installed = argostranslate.translate.get_installed_languages()
     source_lang = next((x for x in installed if x.code == source),None)
     target_lang = next((x for x in installed if x.code == target),None)
