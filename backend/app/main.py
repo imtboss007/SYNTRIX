@@ -578,7 +578,15 @@ def make_synopsis_docx(report: dict, path: Path):
             p.add_run(check["item"]+" — "+check["status"]).bold=True
             for evidence in check["evidence"][:5]:
                 doc.add_paragraph(f'{evidence["document"]} | {evidence["location"]} | line {evidence["line"]}: {evidence["text"]}',style="List Bullet 2")
-    doc.add_heading("4. Extracted financial figures",level=1)
+    doc.add_heading("4. Template-specific analysis",level=1)
+    for section in report.get("template_sections",[]):
+        doc.add_heading(section["label"],level=2)
+        if section["evidence"]:
+            for evidence in section["evidence"][:40]:
+                doc.add_paragraph(f'{evidence["document"]} | {evidence["location"]} | line {evidence["line"]}: {evidence["text"]}',style="List Bullet")
+        elif section["status"]=="not_found":
+            doc.add_paragraph("Not found in uploaded documents.")
+    doc.add_heading("5. Extracted financial figures",level=1)
     if report["financial_figures"]:
         table=doc.add_table(rows=1,cols=3); table.style="Light Shading Accent 1"
         for cell,text in zip(table.rows[0].cells,["Extracted value","Source","Location / line"]): cell.text=text
