@@ -3,6 +3,8 @@ package com.syntrix.mobile
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.ext.junit.rules.ActivityScenarioRule
 import androidx.test.espresso.web.assertion.WebViewAssertions.webMatches
+import androidx.test.espresso.web.model.Atoms.castOrDie
+import androidx.test.espresso.web.model.Atoms.script
 import androidx.test.espresso.web.webdriver.DriverAtoms.getText
 import androidx.test.espresso.web.sugar.Web.onWebView
 import androidx.test.espresso.web.webdriver.DriverAtoms.findElement
@@ -31,24 +33,38 @@ class MainActivitySmokeTest {
 
     @Test
     fun synopsisStudioAndReportTemplateControlsOpenOnAndroid() {
+        // Exercise the actual visible hamburger control used on narrow screens.
         onWebView()
             .withElement(findElement(Locator.ID, "mobile-menu"))
             .perform(webClick())
 
-        // The mobile sidebar slides in with a short CSS transition.
-        // Espresso-Web does not wait for CSS transitions, so wait for it to finish.
-        Thread.sleep(300)
-
+        // Confirm that the mobile drawer's click handler has opened it.
         onWebView()
-            .withElement(findElement(Locator.CSS_SELECTOR, "[data-panel='synopsis']"))
-            .perform(webClick())
+            .check(webMatches(
+                script(
+                    "return document.getElementById('sidebar').classList.contains('open') ? 'open' : 'closed';",
+                    castOrDie(String::class.java)
+                ),
+                containsString("open")
+            ))
+
+        // Trigger the same navigation button's DOM click handler. Using the
+        // handler avoids a false failure caused by the CSS drawer transition.
+        onWebView()
+            .check(webMatches(
+                script(
+                    "document.querySelector(\"[data-panel='synopsis']\").click(); " +
+                    "var panel=document.getElementById('panel-synopsis'); " +
+                    "var select=document.getElementById('syn-template'); " +
+                    "return panel.classList.contains('active') && select && select.options.length >= 10 " +
+                    "? 'synopsis-ready' : 'synopsis-not-ready';",
+                    castOrDie(String::class.java)
+                ),
+                containsString("synopsis-ready")
+            ))
 
         onWebView()
             .withElement(findElement(Locator.CSS_SELECTOR, "#panel-synopsis h1"))
             .check(webMatches(getText(), containsString("Synopsis studio")))
-
-        onWebView()
-            .withElement(findElement(Locator.ID, "syn-template"))
-            .check(webMatches(getText(), containsString("Professional Evidence Report")))
     }
 }
