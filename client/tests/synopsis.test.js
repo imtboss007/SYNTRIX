@@ -100,3 +100,35 @@ test("renderer escapes untrusted source text", () => {
   assert.ok(!html.includes("<script>alert"));
   assert.ok(html.includes("&lt;script&gt;"));
 });
+
+test("source citations include evidence-level locators and narrative chronology", () => {
+  const report = buildStructuredSynopsis({
+    title:"Chronology draft",question:"agreement order",template:"court_synopsis",documents
+  });
+  const narrative = report.sections.find(section => section.title === "Evidence-led narrative and chronology");
+  assert.ok(narrative);
+  assert.ok(narrative.items.length >= 2);
+  assert.ok(narrative.items.every(item => /D\\d{2}-E\\d{4}/.test(item.citation)));
+});
+
+test("cross-document comparisons flag varying labelled INR values without declaring a contradiction", () => {
+  const records = [
+    {...documents[0],segments:[{location:"Page 1",text:"Outstanding balance is ₹10,00,000 as on 1 Jan 2025."}]},
+    {...documents[1],segments:[{location:"Sheet A · cell A1",text:"Outstanding balance is ₹12,00,000 as on 1 Feb 2025."}]}
+  ];
+  const report = buildStructuredSynopsis({title:"Reconciliation",question:"outstanding balance",template:"loan_banking",documents:records});
+  assert.equal(report.comparisonCount,1);
+  const comparison = report.sections.find(section => section.title === "Cross-document comparison and reconciliation flags");
+  assert.ok(comparison);
+  assert.match(comparison.items[0].text,/not proof of a contradiction/i);
+});
+
+test("executive summary is derived from the uploaded source set and records scope limits", () => {
+  const report = buildStructuredSynopsis({
+    title:"Executive brief",question:"petitioner agreement",template:"court_synopsis",documents
+  });
+  assert.match(report.overview,/2 uploaded source document/);
+  assert.match(report.overview,/date references/);
+  assert.match(report.overview,/does not establish authenticity|does not establish/i);
+  assert.match(report.overview,/D01-E0001/);
+});

@@ -241,10 +241,10 @@ function rankSegments(question) {
   const tokens = question.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(token => token.length > 2);
   const result = [];
   for (const document of docs) {
-    for (const segment of document.segments || []) {
+    for (const [segmentIndex,segment] of (document.segments || []).entries()) {
       const lower = segment.text.toLowerCase();
       const hits = tokens.filter(token => lower.includes(token)).length;
-      if (!tokens.length || hits) result.push({ ...segment, document: document.name, documentId: document.id, category: document.category, score: hits });
+      if (!tokens.length || hits) result.push({ ...segment, segmentIndex, document: document.name, documentId: document.id, category: document.category, score: hits });
     }
   }
   result.sort((a,b) => b.score - a.score);
@@ -259,7 +259,8 @@ function buildSynopsis(title, question, template) {
         return {
           ...item,
           source:item.document,
-          citation:"D" + String(Math.max(0,index)+1).padStart(2,"0")
+          sourceRef:"D" + String(Math.max(0,index)+1).padStart(2,"0"),
+          citation:"D" + String(Math.max(0,index)+1).padStart(2,"0") + "-E" + String((item.segmentIndex ?? 0)+1).padStart(4,"0")
         };
       })
     : [];
