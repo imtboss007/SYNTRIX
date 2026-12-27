@@ -524,7 +524,9 @@ async function init() {
     renderCalcFields();
     bytesAndCapabilityNotice();
   } catch (error) {
-    notify("Local workspace could not open: " + error.message, true);
+    const message = String(error?.message || error || "Unknown local workspace error");
+    $("intake-notice").dataset.syntrixError = message;
+    notify("Local workspace could not open: " + message, true);
   }
 }
 init();

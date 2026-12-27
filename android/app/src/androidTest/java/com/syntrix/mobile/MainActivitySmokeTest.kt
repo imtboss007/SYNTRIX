@@ -34,14 +34,23 @@ class MainActivitySmokeTest {
 
     private fun waitForWorkspaceReady() {
         var ready = false
-        repeat(40) {
+        var startupError = ""
+        for (attempt in 0 until 40) {
             if (evaluate("document.getElementById('intake-notice')?.dataset.syntrixReady === 'true'") == "true") {
                 ready = true
-                return@repeat
+                break
+            }
+            if (evaluate("Boolean(document.getElementById('intake-notice')?.dataset.syntrixError)") == "true") {
+                startupError = evaluate("document.getElementById('intake-notice')?.dataset.syntrixError || ''")
+                break
             }
             Thread.sleep(100)
         }
-        assertTrue("SYNTRIX did not finish local workspace initialization", ready)
+        assertTrue(
+            if (startupError.isNotBlank()) "SYNTRIX local workspace initialization error: $startupError"
+            else "SYNTRIX did not finish local workspace initialization",
+            ready
+        )
     }
 
     @Test
