@@ -396,8 +396,10 @@ function sourceTable(documents) {
   ]);
 }
 function buildTemplateSections(template, ctx) {
-  const {segments,documents,dates,amounts,selected,sourceRows,parties,issueItems,reliefItems,proceedings, riskFlags} = ctx;
-  const dateRows = dates.map(item => [item.date,item.text,item.source + " · " + item.location,item.citation]);
+  const {segments,documents,dates,amounts,selected,sourceRows,parties,issueItems,reliefItems,proceedings,bankTransactions} = ctx;
+  const transactionCitations=new Set((bankTransactions||[]).map(item=>item.citation));
+  const narrativeDates=dates.filter(item=>!transactionCitations.has(item.citation));
+  const dateRows = narrativeDates.map(item => [item.date,item.text,item.sourceRef + " · " + item.source + " · " + item.location,item.citation]);
   const amountRows = amounts.map(item => [item.label,item.value,item.text,item.source + " · " + item.location,item.citation]);
   const sources = sourceTable(documents);
   const gaps = documents.filter(doc => doc.status === "needs_ocr").map(doc => ({
@@ -700,7 +702,7 @@ function renderSection(item,index) {
     html += '<div class="syn-table-wrap"><table class="syn-table"><thead><tr>' +
       item.table.headers.map(header=>'<th>'+escapeHtml(header)+'</th>').join("") +
       '</tr></thead><tbody>' +
-      (item.table.rows.length ? item.table.rows.map(row=>'<tr>'+row.map(cell=>'<td>'+escapeHtml(cell)+'</td>').join("")+'</tr>').join("") :
+      (item.table.rows.length ? item.table.rows.map(row=>'<tr>'+row.map((cell,cellIndex)=>'<td data-label="'+escapeHtml(item.table.headers[cellIndex]||"Field")+'">'+escapeHtml(cell)+'</td>').join("")+'</tr>').join("") :
       '<tr><td colspan="'+item.table.headers.length+'">Not located in the uploaded documents.</td></tr>') +
       '</tbody></table></div>';
   } else if ((item.items || []).length) {
