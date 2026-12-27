@@ -108,7 +108,7 @@ test("source citations include evidence-level locators and narrative chronology"
   const narrative = report.sections.find(section => section.title === "Evidence-led narrative and chronology");
   assert.ok(narrative);
   assert.ok(narrative.items.length >= 2);
-  assert.ok(narrative.items.every(item => /D\\d{2}-E\\d{4}/.test(item.citation)));
+  assert.ok(narrative.items.every(item => /^D[0-9]{2}-E[0-9]{4}$/.test(item.citation)));
 });
 
 test("cross-document comparisons flag varying labelled INR values without declaring a contradiction", () => {

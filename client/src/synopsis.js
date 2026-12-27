@@ -255,8 +255,8 @@ function sourceTable(documents) {
 }
 function buildTemplateSections(template, ctx) {
   const {segments,documents,dates,amounts,selected,sourceRows,parties,issueItems,reliefItems,proceedings, riskFlags} = ctx;
-  const dateRows = dates.map(item => [item.date,item.text,item.source + " · " + item.location,item.citation]);
-  const amountRows = amounts.map(item => [item.label,item.value,item.text,item.source + " · " + item.location,item.citation]);
+  const dateRows = dates.map(item => [item.date,item.text,item.sourceRef + " · " + item.source + " · " + item.location,item.citation]);
+  const amountRows = amounts.map(item => [item.label,item.value,item.text,item.sourceRef + " · " + item.source + " · " + item.location,item.citation]);
   const sources = sourceTable(documents);
   const gaps = documents.filter(doc => doc.status === "needs_ocr").map(doc => ({
     ...(segments.find(item => item.sourceId === doc.id) || {source:doc.name,location:"File-level status",citation:"D"}),
