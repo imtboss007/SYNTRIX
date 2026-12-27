@@ -328,7 +328,7 @@ function setupInteractions() {
   $("export-pdf").addEventListener("click", exportPdf);
   $("calc-operation").addEventListener("change", renderCalcFields);
   $("calculate").addEventListener("click", calculate);
-  document.documentElement.dataset.syntrixReady = "true";
+  $("intake-notice").dataset.syntrixReady = "true";
 }
 async function generateSynopsis() {
   if (reportBusy) return;

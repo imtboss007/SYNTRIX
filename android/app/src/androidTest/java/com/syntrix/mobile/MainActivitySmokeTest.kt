@@ -35,7 +35,7 @@ class MainActivitySmokeTest {
     private fun waitForWorkspaceReady() {
         var ready = false
         repeat(40) {
-            if (evaluate("document.documentElement.dataset.syntrixReady === 'true'") == "true") {
+            if (evaluate("document.getElementById('intake-notice')?.dataset.syntrixReady === 'true'") == "true") {
                 ready = true
                 return@repeat
             }
