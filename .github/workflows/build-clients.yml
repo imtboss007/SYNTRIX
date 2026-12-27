@@ -32,6 +32,12 @@ jobs:
       - name: Install shared application dependencies
         working-directory: client
         run: npm install
+      - name: Syntax validation
+        working-directory: client
+        run: npm run check
+      - name: Synopsis format tests
+        working-directory: client
+        run: npm test
       - name: Build offline application
         working-directory: client
         run: npm run build
@@ -60,6 +66,12 @@ jobs:
       - name: Install shared application dependencies
         working-directory: client
         run: npm install
+      - name: Syntax validation
+        working-directory: client
+        run: npm run check
+      - name: Synopsis format tests
+        working-directory: client
+        run: npm test
       - name: Build offline application
         working-directory: client
         run: npm run build

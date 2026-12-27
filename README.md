@@ -34,6 +34,10 @@ The Android APK embeds the same built application in an Android local asset orig
 
 SYNTRIX produces a deterministic evidence-organising draft. It preserves source wording and extraction locations, identifies date and currency candidates, and states when information is not found. Keyword matching is not semantic legal or financial reasoning. Candidate amounts and dates are not verified facts; differing figures need human review. No external research is performed. No hosted generative-AI model is called by the standalone app.
 
+## Discipline-specific synopsis formats
+
+SYNTRIX 1.0.2 adds separate formats for a short court filing synopsis and list of dates, a full legal evidence brief, property title and transaction review, loan and banking review, credit appraisal memorandum, financial reconciliation, equity and shareholding report, business/project report, academic research synopsis and professional evidence report. Each format has its own section plan, evidence selection rules, source register and limitations. The generated synopsis quotes extracted source material with document/location references; it does not present a legal opinion, credit decision, certified title opinion, audit or academic literature gap unless supported and verified by the responsible professional/researcher. Review `docs/synopsis-format-standards.md` for the design basis and consulted source guidance.
+
 ## Reports and calculations
 
 - DOCX and PDF exports include overview, source register, evidence excerpts, date/amount candidates and limitations.
