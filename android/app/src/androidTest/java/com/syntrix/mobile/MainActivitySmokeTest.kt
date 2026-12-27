@@ -35,6 +35,10 @@ class MainActivitySmokeTest {
             .withElement(findElement(Locator.ID, "mobile-menu"))
             .perform(webClick())
 
+        // The mobile sidebar slides in with a short CSS transition.
+        // Espresso-Web does not wait for CSS transitions, so wait for it to finish.
+        Thread.sleep(300)
+
         onWebView()
             .withElement(findElement(Locator.CSS_SELECTOR, "[data-panel='synopsis']"))
             .perform(webClick())
