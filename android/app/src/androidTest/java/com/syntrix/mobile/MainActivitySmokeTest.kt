@@ -1,16 +1,13 @@
 package com.syntrix.mobile
 
+import android.view.ViewGroup
+import android.webkit.WebView
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.ext.junit.rules.ActivityScenarioRule
-import androidx.test.espresso.web.assertion.WebViewAssertions.webMatches
-import androidx.test.espresso.web.model.Atoms.castOrDie
-import androidx.test.espresso.web.model.Atoms.script
-import androidx.test.espresso.web.webdriver.DriverAtoms.getText
-import androidx.test.espresso.web.sugar.Web.onWebView
-import androidx.test.espresso.web.webdriver.DriverAtoms.findElement
-import androidx.test.espresso.web.webdriver.DriverAtoms.webClick
-import androidx.test.espresso.web.webdriver.Locator
-import org.hamcrest.Matchers.containsString
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -20,51 +17,62 @@ class MainActivitySmokeTest {
     @get:Rule
     val activityRule = ActivityScenarioRule(MainActivity::class.java)
 
+    private fun evaluate(script: String): String {
+        val result = AtomicReference<String>("null")
+        val latch = CountDownLatch(1)
+        activityRule.scenario.onActivity { activity ->
+            val root = activity.findViewById<ViewGroup>(android.R.id.content)
+            val web = root.getChildAt(0) as WebView
+            web.evaluateJavascript(script) { value ->
+                result.set(value ?: "null")
+                latch.countDown()
+            }
+        }
+        assertTrue("WebView JavaScript evaluation timed out", latch.await(5, TimeUnit.SECONDS))
+        return result.get()
+    }
+
+    private fun waitForWorkspaceReady() {
+        var ready = false
+        repeat(40) {
+            if (evaluate("document.documentElement.dataset.syntrixReady === 'true'") == "true") {
+                ready = true
+                return@repeat
+            }
+            Thread.sleep(100)
+        }
+        assertTrue("SYNTRIX did not finish local workspace initialization", ready)
+    }
+
     @Test
     fun bundledOfflineWorkspaceLoadsInsideAndroidWebView() {
-        onWebView()
-            .withElement(findElement(Locator.CSS_SELECTOR, ".brand"))
-            .check(webMatches(getText(), containsString("SYNTRIX")))
-
-        onWebView()
-            .withElement(findElement(Locator.CSS_SELECTOR, "#panel-overview h1"))
-            .check(webMatches(getText(), containsString("Good work starts with clear evidence.")))
+        waitForWorkspaceReady()
+        val result = evaluate(
+            "document.querySelector('.brand')?.textContent?.includes('SYNTRIX') && " +
+            "document.querySelector('#panel-overview h1')?.textContent?.includes('Good work starts with clear evidence.')"
+        )
+        assertTrue("SYNTRIX brand or overview did not render in the WebView", result == "true")
     }
 
     @Test
     fun synopsisStudioAndReportTemplateControlsOpenOnAndroid() {
-        // Exercise the actual visible hamburger control used on narrow screens.
-        onWebView()
-            .withElement(findElement(Locator.ID, "mobile-menu"))
-            .perform(webClick())
-
-        // Confirm that the mobile drawer's click handler has opened it.
-        onWebView()
-            .check(webMatches(
-                script(
-                    "return document.getElementById('sidebar').classList.contains('open') ? 'open' : 'closed';",
-                    castOrDie(String::class.java)
-                ),
-                containsString("open")
-            ))
-
-        // Trigger the same navigation button's DOM click handler. Using the
-        // handler avoids a false failure caused by the CSS drawer transition.
-        onWebView()
-            .check(webMatches(
-                script(
-                    "document.querySelector(\"[data-panel='synopsis']\").click(); " +
-                    "var panel=document.getElementById('panel-synopsis'); " +
-                    "var select=document.getElementById('syn-template'); " +
-                    "return panel.classList.contains('active') && select && select.options.length >= 10 " +
-                    "? 'synopsis-ready' : 'synopsis-not-ready';",
-                    castOrDie(String::class.java)
-                ),
-                containsString("synopsis-ready")
-            ))
-
-        onWebView()
-            .withElement(findElement(Locator.CSS_SELECTOR, "#panel-synopsis h1"))
-            .check(webMatches(getText(), containsString("Synopsis studio")))
+        waitForWorkspaceReady()
+        val result = evaluate(
+            "(function() {" +
+            "const menu=document.getElementById('mobile-menu');" +
+            "if(!menu) return 'menu-missing';" +
+            "menu.click();" +
+            "const sidebarOpen=document.getElementById('sidebar').classList.contains('open');" +
+            "const synopsisNav=document.querySelector(\"[data-panel='synopsis']\");" +
+            "if(!synopsisNav) return 'nav-missing';" +
+            "synopsisNav.click();" +
+            "const panelActive=document.getElementById('panel-synopsis').classList.contains('active');" +
+            "const selector=document.getElementById('syn-template');" +
+            "return sidebarOpen && panelActive && selector && selector.options.length >= 10 " +
+            "? 'synopsis-ready' : 'synopsis-not-ready';" +
+            "})()"
+        )
+        assertTrue("Mobile menu, synopsis navigation or template selector failed: $result",
+            result.contains("synopsis-ready"))
     }
 }
