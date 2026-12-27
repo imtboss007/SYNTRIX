@@ -45,7 +45,7 @@ test("court synopsis keeps chronological dates and source locators", () => {
   const dateSection = report.sections.find(section => section.title === "Chronology / list of dates");
   assert.ok(dateSection);
   assert.ok(dateSection.table.rows.length >= 2);
-  assert.ok(dateSection.table.rows.some(row => row.includes("D01")));
+  assert.ok(dateSection.table.rows.some(row => row.some(cell => String(cell).includes("D01"))));
   const html = renderStructuredSynopsis(report);
   assert.match(html,/List of dates|Chronology/);
   assert.match(html,/D01/);
