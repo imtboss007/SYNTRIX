@@ -136,8 +136,8 @@ function statementHeaderMap(cells,text,cellXs=[]) {
     date:find(/^date$|transaction date/),
     description:find(/description|narration|particulars/),
     reference:find(/chq|cheque|ref(?:erence)?\.?\s*no|instrument/),
-    debit:find(/withdrawal|debit|dr\.?/),
-    credit:find(/deposit|credit|cr\.?/),
+    debit:find(/\b(?:withdrawal|debit|dr\.?)\b/),
+    credit:find(/\b(?:deposit|credit|cr\.?)\b/),
     balance:find(/balance/)
   };
   const raw=String(text||"").toLowerCase();
