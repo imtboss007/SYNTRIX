@@ -4,6 +4,7 @@ import JSZip from "jszip";
 import * as XLSX from "xlsx";
 import { SYNOPSIS_TEMPLATES, buildStructuredSynopsis, renderStructuredSynopsis, createSynopsisDocx, createSynopsisPdf } from "./synopsis.js";
 import { createWorker } from "tesseract.js";
+import { groupPdfTextItems } from "./pdf-layout.js";
 
 pdfjs.GlobalWorkerOptions.workerSrc = pdfWorker;
 const DB_NAME = "syntrix-local-workspace";
@@ -122,8 +123,17 @@ async function extractPdf(file, onProgress) {
   for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
     const page = await pdf.getPage(pageNumber);
     const content = await page.getTextContent();
-    const line = content.items.map(item => item.str || "").join(" ").replace(/\s+/g, " ").trim();
-    if (line) segments.push({ location: "Page " + pageNumber, text: line });
+    const lines = groupPdfTextItems(content.items || []);
+    if (lines.length) {
+      lines.forEach((line,index) => segments.push({
+        location: "Page " + pageNumber + " · line " + (index+1),
+        text: line.text,
+        ...(line.cells.length > 1 ? { cells:line.cells, cellXs:line.cellXs } : {})
+      }));
+    } else {
+      const fallback = (content.items || []).map(item => item.str || "").join(" ").replace(/\s+/g," ").trim();
+      if (fallback) segments.push({ location:"Page " + pageNumber, text:fallback });
+    }
     onProgress?.(pageNumber, pdf.numPages);
   }
   return segments;
@@ -217,7 +227,7 @@ async function importFiles(fileList) {
         size: file.size, type: file.type, addedAt: Date.now(),
         category: categoryHint(extracted.text, file.name),
         language: languageHint(extracted.text), text: extracted.text,
-        segments: extracted.segments, status: extracted.status, original: file
+        segments: extracted.segments, status: extracted.status, original: file, extractorVersion:2
       };
       await saveDoc(record);
       docs.push(record);
@@ -494,6 +504,7 @@ async function runOcrForDocument(documentId, language = "eng") {
   }
   item.segments = segments;
   item.text = segments.map(segment => segment.text).join("\n");
+  item.extractorVersion = 2;
   item.status = item.text.trim() ? "extracted" : "needs_ocr";
   item.language = languageHint(item.text);
   await saveDoc(item);
@@ -505,6 +516,8 @@ function bytesAndCapabilityNotice() {
 async function init() {
   try {
     db = await openDB();
+    docs = await getAllDocs();
+    await migrateLegacyPdfExtraction();
     await refresh();
     setupInteractions();
     renderCalcFields();

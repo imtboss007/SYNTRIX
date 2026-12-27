@@ -22,7 +22,7 @@ The Android APK embeds the same built application in an Android local asset orig
 
 ## Supported intake and local processing
 
-- PDF: local text extraction with page references. Scanned PDFs can be rasterised page-by-page for OCR after the user installs a language pack.
+- PDF: local text extraction with page and line references, preserving positioned text cells where available. Bank statement debit/credit/balance schedules are reconstructed only when the PDF exposes a readable table header and column layout. Scanned PDFs can be rasterised page-by-page for OCR after the user installs a language pack.
 - DOCX: local WordprocessingML text extraction with paragraph references.
 - PPTX: local slide text extraction with slide references.
 - XLSX/XLS/CSV: local cell/row extraction, retaining sheet and cell references where available.
@@ -36,7 +36,7 @@ SYNTRIX produces a deterministic evidence-organising draft. It preserves source 
 
 ## Discipline-specific synopsis formats
 
-SYNTRIX 1.0.3 adds separate formats for a short court filing synopsis and list of dates, a full legal evidence brief, property title and transaction review, loan and banking review, credit appraisal memorandum, financial reconciliation, equity and shareholding report, business/project report, academic research synopsis and professional evidence report. Each format has its own section plan, evidence selection rules, source register and limitations. Version 1.0.3 adds a source-grounded executive summary, evidence-level identifiers, a dated narrative sequence, cross-document amount comparison flags, a report contents page, improved typography, structured DOCX tables and paginated PDF output. The generated synopsis quotes extracted source material with document/location references; it does not present a legal opinion, credit decision, certified title opinion, audit or academic literature gap unless supported and verified by the responsible professional/researcher. Review `docs/synopsis-format-standards.md` for the design basis and consulted source guidance.
+SYNTRIX 1.0.4 adds separate formats for a short court filing synopsis and list of dates, a full legal evidence brief, property title and transaction review, loan and banking review, credit appraisal memorandum, financial reconciliation, equity and shareholding report, business/project report, academic research synopsis and professional evidence report. Each format has its own section plan, evidence selection rules, source register and limitations. Version 1.0.3 adds a source-grounded executive summary, evidence-level identifiers, a dated narrative sequence, cross-document amount comparison flags, a report contents page, improved typography, structured DOCX tables and paginated PDF output. Version 1.0.4 extracts positioned PDF text as separate lines and table cells, reconstructs bank transaction schedules only when source column headings and positions support them, removes repeated statement-page dumps from chronology, and renders report tables as labelled cards on mobile. The generated synopsis quotes extracted source material with document/location references; it does not present a legal opinion, credit decision, certified title opinion, audit or academic literature gap unless supported and verified by the responsible professional/researcher. Review `docs/synopsis-format-standards.md` for the design basis and consulted source guidance.
 
 ## Reports and calculations
 
@@ -70,7 +70,7 @@ cd android
 gradle assembleDebug
 ```
 
-GitHub Actions builds the Windows installer, portable EXE and Android debug APK from the shared client. Debug APKs are for testing and are not Play Store release-signed. Windows binaries are not Authenticode-signed; SmartScreen may warn.
+GitHub Actions builds the Windows installer, portable EXE and Android debug APK from the shared client. The Android workflow also runs instrumented Espresso-Web smoke tests on an API 35 Android emulator and captures an emulator launch screenshot. Debug APKs are for testing and are not Play Store release-signed. Windows binaries are not Authenticode-signed; SmartScreen may warn.
 
 ## Existing server backend
 

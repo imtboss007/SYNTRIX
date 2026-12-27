@@ -38,6 +38,8 @@ function flattenDocuments(documents) {
         sourceRef: "D" + String(docIndex + 1).padStart(2,"0"),
         citation: "D" + String(docIndex + 1).padStart(2,"0") + "-E" + String(index + 1).padStart(4,"0"),
         location: segment.location || ("Extracted segment " + (index + 1)),
+        layoutCells: Array.isArray(segment.cells) ? segment.cells.map(value=>String(value??"").trim()) : [],
+        layoutCellXs: Array.isArray(segment.cellXs) ? segment.cellXs.map(value=>Number(value)) : [],
         category: doc.category || "general",
         segmentIndex: index
       });
@@ -62,23 +64,29 @@ function parseUnambiguousDate(value) {
   }
   return null;
 }
+function extractDateContext(text,value) {
+  const source=String(text||"");
+  const index=source.toLowerCase().indexOf(String(value||"").toLowerCase());
+  if(index<0) return source.slice(0,240);
+  const start=Math.max(0,index-90);
+  const end=Math.min(source.length,index+String(value).length+150);
+  return (start>0?"…":"")+source.slice(start,end).trim()+(end<source.length?"…":"");
+}
 function dateCandidates(segments) {
   const output = [];
   for (const segment of segments) {
+    if (/statement generated|page\s+\d+\s+of\s+\d+/i.test(segment.text)) continue;
     for (const value of regexMatches(DATE_RE,segment.text)) {
       output.push({
         date:value, parsed:parseUnambiguousDate(value),
-        text:segment.text, source:segment.source, sourceId:segment.sourceId,
+        text:extractDateContext(segment.text,value), source:segment.source, sourceId:segment.sourceId,
         sourceRef:segment.sourceRef, sourceNumber:segment.sourceNumber,
         segmentIndex:segment.segmentIndex, location:segment.location, citation:segment.citation
       });
     }
   }
-  const seen = unique(output.map(item => ({
-    ...item, text:item.date + " — " + item.text
-  })));
-  return seen.map(item => ({...item, text:item.text.split(" — ").slice(1).join(" — ")}))
-    .sort((a,b) => a.parsed !== null && b.parsed !== null ? a.parsed-b.parsed : a.sourceNumber-b.sourceNumber || a.segmentIndex-b.segmentIndex);
+  const seen = unique(output);
+  return seen.sort((a,b) => a.parsed !== null && b.parsed !== null ? a.parsed-b.parsed : a.sourceNumber-b.sourceNumber || a.segmentIndex-b.segmentIndex);
 }
 function amountLabel(context) {
   const text = context.toLowerCase();
@@ -121,6 +129,132 @@ function pick(segments, patterns, limit = 12) {
     ...item, text:item.text
   }))).slice(0,limit);
 }
+function statementHeaderMap(cells,text,cellXs=[]) {
+  const values=(cells||[]).map(value=>String(value||"").toLowerCase().replace(/\s+/g," ").trim());
+  const find=pattern=>values.findIndex(value=>pattern.test(value));
+  let map={
+    date:find(/^date$|transaction date/),
+    description:find(/description|narration|particulars/),
+    reference:find(/chq|cheque|ref(?:erence)?\.?\s*no|instrument/),
+    debit:find(/withdrawal|debit|dr\.?/),
+    credit:find(/deposit|credit|cr\.?/),
+    balance:find(/balance/)
+  };
+  const raw=String(text||"").toLowerCase();
+  const looksLikeHeader=/\bdate\b/.test(raw) && /(description|narration|particulars)/.test(raw) &&
+    /(withdrawal|debit)/.test(raw) && /(deposit|credit)/.test(raw);
+  if(!looksLikeHeader) return null;
+  if(map.date<0 || map.description<0 || (map.debit<0 && map.credit<0)) {
+    map={date:0,description:1,reference:2,debit:3,credit:4,balance:5};
+  }
+  map.positions={};
+  for(const key of ["date","description","reference","debit","credit","balance"]){
+    const index=map[key];
+    if(index>=0 && index<cellXs.length) map.positions[key]=cellXs[index];
+  }
+  return map;
+}
+function cellAt(cells,index) {
+  return index>=0 && index<cells.length ? String(cells[index]??"").trim() : "";
+}
+function statementCell(segment,header,column) {
+  const target=header.positions?.[column];
+  const xs=segment.layoutCellXs||[];
+  const cells=segment.layoutCells||[];
+  if(Number.isFinite(target) && xs.length===cells.length && xs.length){
+    let nearest=-1, distance=Infinity;
+    xs.forEach((x,index)=>{
+      const delta=Math.abs(Number(x)-target);
+      if(delta<distance){distance=delta;nearest=index;}
+    });
+    if(nearest>=0 && distance<=45) return cellAt(cells,nearest);
+    return "";
+  }
+  return cellAt(cells,header[column]);
+}
+function firstDate(value) {
+  const found=regexMatches(DATE_RE,String(value||""));
+  return found[0] || "";
+}
+function looksLikeNumericAmount(value) {
+  return /(?:^|\s)(?:₹|rs\.?\s*)?\d[\d,]*(?:\.\d{2})?(?:\s|$)/i.test(String(value||"").trim());
+}
+function buildBankStatementRows(segments) {
+  const output=[];
+  const byDocument=new Map();
+  for(const segment of segments) {
+    if(!segment.layoutCells || segment.layoutCells.length<2) continue;
+    if(!byDocument.has(segment.sourceId)) byDocument.set(segment.sourceId,[]);
+    byDocument.get(segment.sourceId).push(segment);
+  }
+  for(const rows of byDocument.values()) {
+    let header=null;
+    let current=null;
+    const flush=()=>{if(current && (current.debit || current.credit || current.balance)) output.push(current);current=null;};
+    for(const segment of rows) {
+      const headerCandidate=statementHeaderMap(segment.layoutCells,segment.text,segment.layoutCellXs);
+      if(headerCandidate){flush();header=headerCandidate;continue;}
+      if(!header) continue;
+      if(/statement generated|page\s+\d+\s+of\s+\d+|opening balance|closing balance|total debit|total credit/i.test(segment.text)){
+        flush();
+        continue;
+      }
+      const cells=segment.layoutCells;
+      const date=firstDate(statementCell(segment,header,"date")) || firstDate(segment.text);
+      const description=statementCell(segment,header,"description");
+      const reference=statementCell(segment,header,"reference");
+      const debit=statementCell(segment,header,"debit");
+      const credit=statementCell(segment,header,"credit");
+      const balance=statementCell(segment,header,"balance");
+      const isDataRow=Boolean(date) && (
+        Boolean(description || reference) ||
+        looksLikeNumericAmount(debit) || looksLikeNumericAmount(credit) || looksLikeNumericAmount(balance)
+      );
+      if(isDataRow) {
+        flush();
+        current={
+          date,
+          description:[description,reference && "Ref: "+reference].filter(Boolean).join(" · "),
+          debit,credit,balance,
+          source:segment.source,
+          sourceRef:segment.sourceRef,
+          location:segment.location,
+          citation:segment.citation
+        };
+      } else if(current) {
+        const continuation=cells.filter(Boolean).join(" · ");
+        const isFooter=/statement generated|page\s+\d+\s+of\s+\d+|opening balance|closing balance|total debit|total credit/i.test(continuation);
+        if(continuation && !isFooter && !firstDate(continuation)) current.description=(current.description+" "+continuation).trim();
+        else if(isFooter) flush();
+      }
+    }
+    flush();
+  }
+  return output.slice(0,1000);
+}
+function bankStatementSection(rows) {
+  if(!rows.length) return section("Bank statement transaction schedule",{
+    paragraphs:["No transaction table could be confidently reconstructed from the extracted PDF layout. The source file may use a scanned image, unusual column layout or unsupported statement format. Review the original PDF and run OCR or re-import after checking the source."],
+    note:"SYNTRIX will not guess debit, credit or balance columns when the PDF does not expose a usable table header and cell layout."
+  });
+  const tableRows=rows.map(row=>[
+    row.date,
+    row.description || "Description not extracted",
+    row.debit || "—",
+    row.credit || "—",
+    row.balance || "—",
+    row.sourceRef+" · "+row.source+" · "+row.location+" ["+row.citation+"]"
+  ]);
+  return section("Bank statement transaction schedule",{
+    intro:rows.length+" transaction row candidate(s) were reconstructed from the PDF's positioned text cells. Column meanings are copied from the source header where detected; they have not been independently bank-verified.",
+    table:{
+      headers:["Date","Description / reference","Withdrawal (Dr.)","Deposit (Cr.)","Balance","Source locator"],
+      rows:tableRows
+    },
+    note:"These are extracted candidate rows, not a certified bank ledger. Verify opening/closing balances, reversals, running balance and every debit/credit against the original bank statement."
+  });
+}
+
 function parseAmountValue(value) {
   const numeric = String(value || "").replace(/,/g,"").match(/\d+(?:\.\d+)?/);
   if (!numeric) return null;
@@ -162,8 +296,10 @@ function buildCrossDocumentComparisons(amounts) {
   return comparisons.sort((a,b)=>a.label.localeCompare(b.label));
 }
 function buildNarrativeSection(ctx) {
-  const ordered = ctx.dates.filter(item => item.parsed !== null);
-  const ambiguous = ctx.dates.filter(item => item.parsed === null);
+  const transactionCitations=new Set((ctx.bankTransactions||[]).map(item=>item.citation));
+  const materialDates=ctx.dates.filter(item=>!transactionCitations.has(item.citation));
+  const ordered = materialDates.filter(item => item.parsed !== null);
+  const ambiguous = materialDates.filter(item => item.parsed === null);
   const entries = [...ordered,...ambiguous].slice(0,30).map(item => ({
     ...item,text:"Date recorded: " + item.date + ". " + item.text
   }));
@@ -175,12 +311,14 @@ function buildNarrativeSection(ctx) {
       ? (ordered.length
         ? "The earliest unambiguously interpretable date located is " + first.date + " in " + first.source + "; the latest is " + last.date + " in " + last.source + ". " + entries.length + " event/date extracts from " + uniqueDocuments + " document(s) are set out below."
         : entries.length + " date references were located, but their formats are ambiguous or cannot safely be ordered.")
-      : "No date references were identified. Selected evidence extracts are shown in source order; no chronology has been inferred."
+      : (ctx.bankTransactions?.length
+        ? "Statement transaction dates are organised in the separate transaction schedule. No additional dated narrative event was identified outside those rows."
+        : "No date references were identified. Selected evidence extracts are shown in source order; no chronology has been inferred.")
   ];
   return section("Evidence-led narrative and chronology",{
     intro:"A source-grounded account for readers who need to understand what the submitted records say, in what sequence and where each statement appears.",
     paragraphs,
-    items:entries.length ? entries : ctx.selected.slice(0,18),
+    items:entries.length ? entries : (ctx.bankTransactions?.length ? [] : ctx.selected.filter(item=>!transactionCitations.has(item.citation)).slice(0,18)),
     note:"Chronological proximity does not establish causation. Dates are preserved as written; ambiguous formats are not converted. Check every extract against its original page or record."
   });
 }
@@ -217,9 +355,13 @@ function buildExecutiveSummary(ctx,meta) {
     summary.push("No date references were identified in the extracted text; a chronological sequence could not be established from this upload set.");
   }
   summary.push(ctx.amounts.length+" candidate amount strings were extracted. "+ctx.comparisons.length+" cross-document comparison flag(s) identify different values under the same broad label and explicit currency; none has been selected, netted or declared a confirmed contradiction.");
-  const excerpts=ctx.selected.slice(0,3);
+  if(ctx.bankTransactions?.length) summary.push(ctx.bankTransactions.length+" bank statement transaction row candidate(s) were reconstructed from positioned PDF cells. Withdrawal, deposit and balance values are retained under the source statement's column headings.");
+  const transactionCitations=new Set((ctx.bankTransactions||[]).map(item=>item.citation));
+  const excerpts=ctx.selected.filter(item=>!transactionCitations.has(item.citation) && !/statement generated|page\s+\d+\s+of\s+\d+/i.test(item.text)).slice(0,3);
   if(excerpts.length){
     summary.push("Selected source material: "+excerpts.map(item=>"“"+item.text.slice(0,300)+(item.text.length>300?"…":"")+"” ("+item.source+", "+item.location+", "+item.citation+").").join(" "));
+  }else if(ctx.bankTransactions?.length){
+    summary.push("The uploaded bank statement contains transaction rows organised into a separate date/description/withdrawal/deposit/balance schedule. The raw page text is not repeated as a narrative finding.");
   }else{
     summary.push("No source extract matched the requested question. The report therefore presents the file register and the sections requiring human completion rather than inventing a finding.");
   }
@@ -255,8 +397,8 @@ function sourceTable(documents) {
 }
 function buildTemplateSections(template, ctx) {
   const {segments,documents,dates,amounts,selected,sourceRows,parties,issueItems,reliefItems,proceedings, riskFlags} = ctx;
-  const dateRows = dates.map(item => [item.date,item.text,item.sourceRef + " · " + item.source + " · " + item.location,item.citation]);
-  const amountRows = amounts.map(item => [item.label,item.value,item.text,item.sourceRef + " · " + item.source + " · " + item.location,item.citation]);
+  const dateRows = dates.map(item => [item.date,item.text,item.source + " · " + item.location,item.citation]);
+  const amountRows = amounts.map(item => [item.label,item.value,item.text,item.source + " · " + item.location,item.citation]);
   const sources = sourceTable(documents);
   const gaps = documents.filter(doc => doc.status === "needs_ocr").map(doc => ({
     ...(segments.find(item => item.sourceId === doc.id) || {source:doc.name,location:"File-level status",citation:"D"}),
@@ -265,7 +407,9 @@ function buildTemplateSections(template, ctx) {
   const sourceRegister = evidenceTable("Documents examined",["Ref","Document / format","Classification / language","Extraction coverage"],sources,
     "File presence and extraction status only. This does not verify authenticity, completeness or legal effect.");
   const datesSection = evidenceTable("Chronology / list of dates",["Date as written","Event extract","Source document · location","Evidence ref"],dateRows,
-    "Dates are transcribed as found. Ambiguous numeric dates are not silently converted into a calendar date.");
+    bankTransactions?.length
+      ? "Transaction dates are shown in the bank statement transaction schedule below. This chronology excludes those transaction rows to avoid repeating the same full statement page beside every date."
+      : "Dates are transcribed as found. Ambiguous numeric dates are not silently converted into a calendar date.");
   const amountsSection = evidenceTable("Extracted financial figures",["Candidate label","Value as written","Source context","Source document · location","Evidence ref"],amountRows,
     "Values are candidate strings, not validated amounts. No foreign-exchange conversion or automatic reconciliation is applied.");
   const partySection = section("Parties, entities and roles",{items:parties,empty:"No party/role labels were identified. Confirm names and legal capacities from original documents."});
@@ -338,6 +482,7 @@ function buildTemplateSections(template, ctx) {
       section("Disbursement and use of funds",{items:pick(segments,["disburse","credited","credit to","loan proceeds","purpose of loan","end use","transfer to","released"],20),empty:"No disbursement or end-use references were identified."}),
       section("Contractual terms: principal, interest, charges and repayment",{items:pick(segments,["principal","interest rate","monthly interest","reducing balance","fixed rate","floating rate","penal interest","default interest","emi","instalment","repayment schedule","tenure","maturity","foreclosure","prepayment"],25),empty:"No clear loan-term wording was found."}),
       datesSection,
+      bankStatementSection(bankTransactions||[]),
       evidenceTable("Extracted account and repayment figures",["Candidate label","Value","Source context","Source document · location","Evidence ref"],amountRows.filter(row=>/principal|outstanding|interest|emi|instalment|rent|other/i.test(row[0]))),
       section("Security, collateral and guarantees",{items:pick(segments,["mortgage","equitable mortgage","collateral","security interest","guarantee","guarantor","charge","pledge","hypothecation","title deed"],20),empty:"No security or collateral details were located."}),
       section("Notices, default and enforcement references",{items:pick(segments,["default","overdue","recall notice","demand notice","legal notice","sarfaesi","auction","possession notice","cheque return","dishonour","arbitration","recovery"],20),empty:"No default or enforcement references were identified."}),
@@ -372,6 +517,7 @@ function buildTemplateSections(template, ctx) {
       section("Expenses, costs and obligations",{items:pick(segments,["expense","expenditure","cost of","payable","tax","salary","rent","interest paid","fees","liability"],25),empty:"No expense or obligation text was identified."}),
       section("Assets, liabilities and capital",{items:pick(segments,["assets","liabilities","capital","net worth","borrowings","receivables","inventory","cash balance","fixed assets","current assets"],25),empty:"No balance-sheet categories were found."}),
       section("Cash flow, payments and debt servicing",{items:pick(segments,["cash flow","bank statement","credit entry","debit entry","payment received","payment made","emi","instalment","repayment","transfer"],25),empty:"No payment or cash-flow evidence was identified."}),
+      bankStatementSection(bankTransactions||[]),
       evidenceTable("Extracted financial figure register",["Candidate label","Value","Context","Source document · location","Evidence ref"],amountRows),
       section("Multiple candidate values for review",{items:buildVarianceItems(amounts),note:"Multiple values under a similar label are not automatically inconsistent. Check dates, currency, account, transaction stage, gross/net treatment and source quality."}),
       section("Ratios and calculations",{paragraphs:[
@@ -468,12 +614,14 @@ export function buildStructuredSynopsis({title,question,template,documents,selec
   const dates = dateCandidates(segments);
   const amounts = amountCandidates(segments);
   const qTokens = String(question || "").toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(token => token.length > 2);
-  const selected = selectedSegments.length ? selectedSegments.slice(0,35) : (
-    qTokens.length ? segments.filter(item => qTokens.some(token => item.text.toLowerCase().includes(token))).slice(0,35) : segments.filter(item => item.text.length >= 45).slice(0,35)
+  const selectedCandidates = selectedSegments.length ? selectedSegments : (
+    qTokens.length ? segments.filter(item => qTokens.some(token => item.text.toLowerCase().includes(token))) : segments.filter(item => item.text.length >= 45)
   );
+  const selected = selectedCandidates.filter(item=>!(/statement generated|page\s+\d+\s+of\s+\d+/i.test(item.text))).slice(0,35);
   const comparisons = buildCrossDocumentComparisons(amounts);
+  const bankTransactions = buildBankStatementRows(segments);
   const context = {
-    title,question,template,segments,documents,dates,amounts,selected,comparisons,
+    title,question,template,segments,documents,dates,amounts,selected,comparisons,bankTransactions,
     sourceRows:sourceTable(documents),
     parties:pick(segments,["petitioner","respondent","plaintiff","defendant","borrower","lender","guarantor","purchaser","vendor","seller","buyer","landlord","tenant","promoter","shareholder","company"],25),
     issueItems:pick(segments,["dispute","default","overdue","notice","alleged","denied","challenged","encumbrance","mortgage","mismatch","defect","pending","injunction","arbitration","litigation","risk","delay","shortfall","irregular"],25),
@@ -498,6 +646,7 @@ export function buildStructuredSynopsis({title,question,template,documents,selec
     dateCandidates:dates,
     amountCandidates:amounts,
     comparisonCount:comparisons.length,
+    bankTransactionCount:bankTransactions.length,
     sourceCount:documents.length,
     evidenceCount:segments.length,
     unreadableDocuments:documents.filter(doc=>doc.status==="needs_ocr").map(doc=>doc.name),
@@ -738,7 +887,7 @@ export function createSynopsisPdf(report) {
     setText(8.4,false,palette.ink);pdf.text(bodyLines,margin+4,y);y+=bodyLines.length*3.6+5;
   };
   const table=(headers,rows)=>{
-    const weights=headers.length===4?[.14,.40,.32,.14]:headers.length===5?[.17,.13,.36,.22,.12]:headers.map(()=>1/headers.length);
+    const weights=headers.length===4?[.14,.40,.32,.14]:headers.length===5?[.17,.13,.36,.22,.12]:headers.length===6?[.12,.29,.13,.13,.13,.23]:headers.map(()=>1/headers.length);
     const widths=weights.map(weight=>weight*contentWidth);
     const drawHeader=()=>{
       ensure(10);let x=margin;pdf.setFillColor(...palette.navy);pdf.rect(margin,y,contentWidth,8,"F");
