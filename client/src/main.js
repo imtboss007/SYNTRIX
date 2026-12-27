@@ -2,8 +2,7 @@ import * as pdfjs from "pdfjs-dist";
 import pdfWorker from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import JSZip from "jszip";
 import * as XLSX from "xlsx";
-import { Document, Packer, Paragraph, TextRun, HeadingLevel, Table, TableRow, TableCell, WidthType } from "docx";
-import { jsPDF } from "jspdf";
+import { SYNOPSIS_TEMPLATES, buildStructuredSynopsis, renderStructuredSynopsis, createSynopsisDocx, createSynopsisPdf } from "./synopsis.js";
 import { createWorker } from "tesseract.js";
 
 pdfjs.GlobalWorkerOptions.workerSrc = pdfWorker;
@@ -253,61 +252,25 @@ function rankSegments(question) {
 }
 const MONEY = /(?:₹|rs\.?\s?|inr\s?|\$|usd\s?|€|eur\s?|£|gbp\s?)\s*[\d,]+(?:\.\d{1,2})?|\b[\d,]+(?:\.\d{1,2})?\s*(?:rupees?|inr|usd|dollars?|euros?|gbp)\b/gi;
 const DATE = /\b(?:\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4}|\d{4}-\d{2}-\d{2}|\d{1,2}\s+(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+\d{2,4})\b/gi;
-const TEMPLATE_LABELS = {
-  professional: ["Executive overview","Scope and source material","Key findings","Important dates and events","Financial figures and calculations","Potential conflicts for verification","Information not found","Source register and limitations"],
-  loan_banking: ["Facility and parties","Sanction and disbursement","Interest, EMI and repayment terms","Payments and outstanding figures","Security and collateral references","Potential conflicts and missing information","Source register"],
-  property: ["Property identification","Parties and transaction documents","Consideration and payment trail","Possession, tenancy and encumbrances","Transaction timeline","Conflicting values and missing records","Source register"],
-  legal: ["Case overview and parties","Procedural and document timeline","Claims, positions and supporting evidence","Material admissions and communications","Issues requiring legal verification","Missing evidence and limitations","Source register"],
-  equity: ["Entity and shareholding overview","Capital and ownership figures","Share transfers and valuation references","Financial indicators","Conflicts and missing records","Source register"],
-  financial: ["Financial overview","Income and revenue references","Assets and liabilities","Expenses and obligations","Transaction figures and calculations","Potential variances","Missing records and source register"]
-};
 function buildSynopsis(title, question, template) {
-  if (!docs.length) throw new Error("Add at least one document before generating a synopsis.");
-  const ranked = rankSegments(question);
-  const selected = ranked.slice(0, 100);
-  const amounts = [];
-  const dates = [];
-  for (const doc of docs) {
-    for (const segment of doc.segments || []) {
-      for (const match of segment.text.matchAll(MONEY)) amounts.push({ value: match[0], source: doc.name, location: segment.location, context: segment.text });
-      for (const match of segment.text.matchAll(DATE)) dates.push({ value: match[0], source: doc.name, location: segment.location, context: segment.text });
-    }
-  }
-  const uniqueDates = [...new Map(dates.map(item => [item.value + "|" + item.source + "|" + item.location, item])).values()].slice(0, 100);
-  const uniqueAmounts = [...new Map(amounts.map(item => [item.value + "|" + item.source + "|" + item.location, item])).values()].slice(0, 150);
-  const top = selected.slice(0, 20);
-  const missing = selected.length ? [] : ["No extracted text matched the requested scope. Review the source documents and search terms."]; 
-  const labels = TEMPLATE_LABELS[template] || TEMPLATE_LABELS.professional;
-  return {
-    title, question: question || "General document review", template, createdAt: new Date().toISOString(),
-    overview: docs.length + " source document(s) are stored locally. " + selected.length + " evidence segment(s) were selected by deterministic text matching. This is an evidence-organising draft, not a professional conclusion.",
-    scope: docs.map(d => ({name:d.name,category:d.category,language:d.language,status:d.status,segments:d.segments.length})),
-    findings: top, dates: uniqueDates, amounts: uniqueAmounts, missing, labels,
-    unmatched: docs.filter(d => d.status === "needs_ocr").map(d => d.name),
-    limitations: [
-      "Only files currently present in this device's SYNTRIX workspace were reviewed.",
-      "The synopsis uses deterministic extraction and keyword matching; no hosted AI model or external research was used.",
-      "Extracted text may contain OCR or source-document errors. Scanned/image-only documents may not have readable text until an OCR language pack is installed.",
-      "Amounts and dates are candidates quoted from source text; they are not verified figures or reconciled conclusions.",
-      "Document/page/slide/sheet/cell references are extraction locations, not confirmation of authenticity or legal effect."
-    ]
-  };
+  const selectedSegments = question
+    ? rankSegments(question).slice(0,35).map(item => {
+        const index = docs.findIndex(doc => doc.id === item.documentId);
+        return {
+          ...item,
+          source:item.document,
+          citation:"D" + String(Math.max(0,index)+1).padStart(2,"0")
+        };
+      })
+    : [];
+  return buildStructuredSynopsis({ title, question, template, documents: docs, selectedSegments });
 }
 function showSynopsis(report) {
   latestReport = report;
   $("report-title").textContent = report.title;
   $("export-docx").disabled = false;
   $("export-pdf").disabled = false;
-  const list = (items) => items.length ? items.map(item => '<div class="evidence-item"><p>' + esc(item.text || item.context || item.value) + '</p><small>' + esc(item.document || item.source) + ' · ' + esc(item.location) + '</small></div>').join("") : '<p class="muted">Not found in uploaded documents.</p>';
-  $("synopsis-output").innerHTML = '<div class="report-cover"><div class="eyebrow">SYNTRIX · ' + esc(report.template.replaceAll("_"," ").toUpperCase()) + '</div><h2>' + esc(report.title) + '</h2><p>' + esc(new Date(report.createdAt).toLocaleString()) + '</p></div>'
-    + '<h3>Executive overview</h3><p>' + esc(report.overview) + '</p>'
-    + '<h3>Scope and source material</h3>' + report.scope.map(d => '<div class="scope-row"><b>' + esc(d.name) + '</b><small>' + esc(d.category.replaceAll("_"," ")) + ' · ' + esc(d.language) + ' · ' + d.segments + ' evidence segments · ' + esc(d.status) + '</small></div>').join("")
-    + '<h3>Key findings and supporting evidence</h3>' + list(report.findings)
-    + '<h3>Important dates and events</h3>' + (report.dates.length ? report.dates.map(d => '<div class="evidence-item"><p><b>' + esc(d.value) + '</b> — ' + esc(d.context) + '</p><small>' + esc(d.source) + ' · ' + esc(d.location) + '</small></div>').join("") : '<p class="muted">Not found in uploaded documents.</p>')
-    + '<h3>Financial figures and calculations</h3>' + (report.amounts.length ? report.amounts.map(a => '<div class="evidence-item"><p><b>' + esc(a.value) + '</b> — ' + esc(a.context) + '</p><small>' + esc(a.source) + ' · ' + esc(a.location) + '</small></div>').join("") : '<p class="muted">Not found in uploaded documents.</p>')
-    + '<h3>Potential conflicts for verification</h3><p>Different dates or amounts are not automatically contradictions. Review each value in its transaction context and at the cited source.</p>'
-    + '<h3>Information not found</h3>' + (report.unmatched.length ? '<p>Scanned/image files awaiting OCR: ' + report.unmatched.map(esc).join(", ") + '</p>' : '<p>' + report.missing.map(esc).join("<br>") + '</p>')
-    + '<h3>Methodology and limitations</h3><ul>' + report.limitations.map(x => '<li>' + esc(x) + '</li>').join("") + '</ul>';
+  $("synopsis-output").innerHTML = renderStructuredSynopsis(report);
 }
 function addNavHandlers() {
   document.querySelectorAll(".nav").forEach(button => button.addEventListener("click", () => setPanel(button.dataset.panel)));
@@ -322,6 +285,12 @@ function setupFileInput() {
   ["dragleave","drop"].forEach(type => drop.addEventListener(type, event => { event.preventDefault(); drop.classList.remove("dragover"); }));
   drop.addEventListener("drop", event => importFiles(event.dataTransfer.files));
 }
+function updateTemplateHint(selectId,hintId) {
+  const selected = SYNOPSIS_TEMPLATES.find(item => item.id === $(selectId).value);
+  if ($(hintId) && selected) {
+    $(hintId).textContent = selected.description + " · Intended for: " + selected.audience + ". Follow mandatory institutional or court formats where applicable.";
+  }
+}
 function setupInteractions() {
   addNavHandlers();
   setupFileInput();
@@ -335,6 +304,10 @@ function setupInteractions() {
     generateSynopsis();
   });
   $("generate-synopsis").addEventListener("click", generateSynopsis);
+  $("syn-template").addEventListener("change", () => updateTemplateHint("syn-template","syn-template-hint"));
+  $("quick-template").addEventListener("change", () => updateTemplateHint("quick-template","quick-template-hint"));
+  updateTemplateHint("syn-template","syn-template-hint");
+  updateTemplateHint("quick-template","quick-template-hint");
   $("library-filter").addEventListener("input", renderLibrary);
   $("evidence-search").addEventListener("click", searchEvidence);
   $("evidence-query").addEventListener("keydown", event => { if (event.key === "Enter") searchEvidence(); });
@@ -410,81 +383,16 @@ function reportPlainText(report) {
 }
 async function exportDocx() {
   if (!latestReport) return;
-  const r = latestReport;
-  const children = [
-    new Paragraph({ text: "SYNTRIX", heading: HeadingLevel.TITLE }),
-    new Paragraph({ text: "FROM DOCUMENTS TO DECISIONS" }),
-    new Paragraph({ text: r.title, heading: HeadingLevel.HEADING_1 }),
-    new Paragraph({ text: "Generated " + new Date(r.createdAt).toLocaleString() }),
-    new Paragraph({ text: "Executive overview", heading: HeadingLevel.HEADING_2 }),
-    new Paragraph({ text: r.overview }),
-    new Paragraph({ text: "Scope and source material", heading: HeadingLevel.HEADING_2 })
-  ];
-  for (const d of r.scope) children.push(new Paragraph({ text: d.name + " | " + d.category + " | " + d.language + " | " + d.segments + " evidence segments" }));
-  children.push(new Paragraph({ text: "Key findings and supporting evidence", heading: HeadingLevel.HEADING_2 }));
-  for (const f of r.findings) {
-    children.push(new Paragraph({ children: [new TextRun({text:f.document + " · " + f.location, bold:true})] }));
-    children.push(new Paragraph({ text: f.text }));
-  }
-  for (const [heading, entries, fields] of [
-    ["Important dates and events",r.dates,["value","context","source","location"]],
-    ["Financial figures and calculations",r.amounts,["value","context","source","location"]]
-  ]) {
-    children.push(new Paragraph({ text: heading, heading: HeadingLevel.HEADING_2 }));
-    for (const entry of entries) children.push(new Paragraph({ text: fields.map(k => entry[k]).filter(Boolean).join(" | ") }));
-    if (!entries.length) children.push(new Paragraph({ text: "Not found in uploaded documents." }));
-  }
-  children.push(new Paragraph({ text: "Potential conflicts for verification", heading: HeadingLevel.HEADING_2 }));
-  children.push(new Paragraph({ text: "Differing values are not automatically contradictions. Verify context, stage and source." }));
-  children.push(new Paragraph({ text: "Information not found", heading: HeadingLevel.HEADING_2 }));
-  for (const line of r.missing) children.push(new Paragraph({ text: line }));
-  if (r.unmatched.length) children.push(new Paragraph({ text: "Scanned/image documents awaiting OCR: " + r.unmatched.join(", ") }));
-  children.push(new Paragraph({ text: "Methodology and limitations", heading: HeadingLevel.HEADING_2 }));
-  for (const line of r.limitations) children.push(new Paragraph({ text: line, bullet: { level:0 } }));
-  const document = new Document({ sections: [{ properties: {}, children }] });
-  downloadBlob(await Packer.toBlob(document), "SYNTRIX-" + safeFilename(r.title) + ".docx");
+  const blob = await createSynopsisDocx(latestReport);
+  downloadBlob(blob, "SYNTRIX-" + safeFilename(latestReport.title) + ".docx");
 }
-function safeFilename(value) { return String(value).replace(/[^a-z0-9-_]+/gi,"-").replace(/^-|-$/g,"").slice(0,80) || "Synopsis"; }
+function safeFilename(value) {
+  return String(value).replace(/[^a-z0-9-_]+/gi,"-").replace(/^-|-$/g,"").slice(0,80) || "Synopsis";
+}
 function exportPdf() {
   if (!latestReport) return;
-  const pdf = new jsPDF({ unit: "mm", format: "a4" });
-  const margin = 17, width = 210 - margin * 2;
-  let y = 20;
-  const write = (text, size = 10, bold = false) => {
-    pdf.setFont("helvetica", bold ? "bold" : "normal");
-    pdf.setFontSize(size);
-    const lines = pdf.splitTextToSize(String(text), width);
-    const needed = lines.length * (size * 0.42) + 3;
-    if (y + needed > 282) { pdf.addPage(); y = 18; }
-    pdf.text(lines, margin, y);
-    y += needed;
-  };
-  const heading = (text) => { y += 2; write(text, 13, true); };
-  write("SYNTRIX", 21, true); write("FROM DOCUMENTS TO DECISIONS", 8, false);
-  y += 5; write(latestReport.title, 17, true); write("Generated " + new Date(latestReport.createdAt).toLocaleString(), 8);
-  heading("Executive overview"); write(latestReport.overview);
-  heading("Scope and source material");
-  latestReport.scope.forEach(d => write(d.name + " | " + d.category + " | " + d.language + " | " + d.segments + " evidence segments"));
-  heading("Key findings and supporting evidence");
-  latestReport.findings.forEach(f => { write(f.document + " · " + f.location, 9, true); write(f.text); });
-  heading("Important dates and events");
-  latestReport.dates.forEach(d => write(d.value + " | " + d.source + " | " + d.location + " — " + d.context));
-  if (!latestReport.dates.length) write("Not found in uploaded documents.");
-  heading("Financial figures and calculations");
-  latestReport.amounts.forEach(a => write(a.value + " | " + a.source + " | " + a.location + " — " + a.context));
-  if (!latestReport.amounts.length) write("Not found in uploaded documents.");
-  heading("Information not found");
-  latestReport.missing.forEach(line => write(line));
-  latestReport.unmatched.forEach(name => write("Scanned/image document awaiting OCR: " + name));
-  heading("Methodology and limitations");
-  latestReport.limitations.forEach(line => write("• " + line));
-  const pageCount = pdf.getNumberOfPages();
-  for (let page = 1; page <= pageCount; page++) {
-    pdf.setPage(page); pdf.setFontSize(8); pdf.setTextColor(125,135,150);
-    pdf.text("SYNTRIX · Evidence-organising draft", margin, 290);
-    pdf.text("Page " + page + " of " + pageCount, 210 - margin, 290, { align:"right" });
-  }
-  pdf.save("SYNTRIX-" + safeFilename(latestReport.title) + ".pdf");
+  const blob = createSynopsisPdf(latestReport);
+  downloadBlob(blob, "SYNTRIX-" + safeFilename(latestReport.title) + ".pdf");
 }
 const CALC_FIELDS = {
   "simple-interest": [["principal","Principal","100000"],["rate","Annual interest rate (%)","12"],["months","Period (months)","12"]],
