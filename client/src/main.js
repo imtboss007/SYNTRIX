@@ -491,7 +491,7 @@ async function migrateLegacyPdfExtraction() {
       });
       // Keep the original Blob and document metadata intact; replace only extracted text.
       item.segments = segments;
-      item.text = segments.map(segment => segment.text).join("\\n");
+      item.text = segments.map(segment => segment.text).join("\n");
       item.extractorVersion = 2;
       item.status = item.text.trim() ? "extracted" : "needs_ocr";
       item.language = languageHint(item.text);
