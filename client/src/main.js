@@ -471,6 +471,38 @@ function calculate() {
     $("calc-result").innerHTML = '<div class="result-number">' + (typeof result === "number" ? result.toFixed(4) : Object.entries(result).map(([key,value]) => '<div><b>' + esc(key.replace(/[A-Z]/g,m=>" "+m)) + '</b><strong>' + (key.toLowerCase().includes("percent") ? Number(value).toFixed(4) + "%" : money(value)) + '</strong></div>').join("")) + '</div><p><b>Formula</b><br>' + esc(formula) + '</p><p class="micro-note">Arithmetic result only. Input validity and legal/contractual meaning are not verified.</p>';
   } catch (error) { $("calc-result").textContent = error.message; }
 }
+async function migrateLegacyPdfExtraction() {
+  // Rebuild only legacy PDF records whose original bytes are retained locally.
+  // A bounded migration prevents startup from unexpectedly reprocessing large files.
+  const LEGACY_PDF_MAX_BYTES = 100 * 1024 * 1024;
+  const candidates = docs.filter(item =>
+    item.extension === "pdf" &&
+    Number(item.extractorVersion || 0) < 2 &&
+    item.original instanceof Blob &&
+    item.original.size > 0 &&
+    item.original.size <= LEGACY_PDF_MAX_BYTES
+  );
+  for (let index = 0; index < candidates.length; index++) {
+    const item = candidates[index];
+    try {
+      notify("Updating PDF layout " + (index + 1) + " of " + candidates.length + " · " + item.name);
+      const segments = await extractPdf(item.original, (page, total) => {
+        notify("Updating " + item.name + " · page " + page + " of " + total);
+      });
+      // Keep the original Blob and document metadata intact; replace only extracted text.
+      item.segments = segments;
+      item.text = segments.map(segment => segment.text).join("\\n");
+      item.extractorVersion = 2;
+      item.status = item.text.trim() ? "extracted" : "needs_ocr";
+      item.language = languageHint(item.text);
+      item.category = categoryHint(item.text, item.name);
+      await saveDoc(item);
+    } catch (error) {
+      // Preserve the existing record and continue opening the workspace if one file fails.
+      console.warn("SYNTRIX PDF migration skipped for " + item.name, error);
+    }
+  }
+}
 async function installOcr(lang = "eng") {
   if (!navigator.onLine) throw new Error("Connect to the internet once to download the OCR language model. After installation it is cached on this device.");
   if (ocrWorker) await ocrWorker.terminate();
