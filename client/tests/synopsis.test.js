@@ -132,3 +132,64 @@ test("executive summary is derived from the uploaded source set and records scop
   assert.match(report.overview,/does not establish authenticity|does not establish/i);
   assert.match(report.overview,/D01-E0001/);
 });
+
+test("bank statement lines are reconstructed into debit, credit and balance columns", () => {
+  const bank = [{
+    id:"statement-1",name:"Savings statement.pdf",extension:"pdf",size:2000,
+    category:"loan_banking",language:"English",status:"extracted",
+    segments:[
+      {
+        location:"Page 2 · line 4",
+        text:"Date    Description    Chq/Ref. No.    Withdrawal (Dr.)    Deposit (Cr.)    Balance",
+        cells:["Date","Description","Chq/Ref. No.","Withdrawal (Dr.)","Deposit (Cr.)","Balance"],
+        cellXs:[20,150,280,400,500,600]
+      },
+      {
+        location:"Page 2 · line 5",
+        text:"14 Nov 2026    UPI payment to merchant    UPI12345    500.00        5,205.98",
+        cells:["14 Nov 2026","UPI payment to merchant","UPI12345","500.00","","5,205.98"],
+        cellXs:[20,150,280,400,500,600]
+      },
+      {
+        location:"Page 2 · line 6",
+        text:"15 Nov 2026    Cash deposit                2,000.00    7,205.98",
+        cells:["15 Nov 2026","Cash deposit","2,000.00","7,205.98"],
+        cellXs:[20,150,500,600]
+      },
+      {
+        location:"Page 2 · line 7",
+        text:"Statement Generated on 26 Dec 2026 · Page 2 of 13",
+        cells:["Statement Generated on 26 Dec 2026 · Page 2 of 13"]
+      }
+    ]
+  }];
+  const report=buildStructuredSynopsis({
+    title:"Bank statement review",question:"",template:"loan_banking",documents:bank
+  });
+  const section=report.sections.find(item=>item.title==="Bank statement transaction schedule");
+  assert.ok(section);
+  assert.equal(section.table.rows.length,2);
+  assert.equal(section.table.rows[0][0],"14 Nov 2026");
+  assert.equal(section.table.rows[0][2],"500.00");
+  assert.equal(section.table.rows[0][4],"5,205.98");
+  assert.equal(section.table.rows[1][3],"2,000.00");
+  const html=renderStructuredSynopsis(report);
+  assert.match(html,/data-label="Withdrawal \(Dr\.\)"/);
+  assert.match(html,/data-label="Balance"/);
+  const chronology=report.sections.find(item=>item.title==="Chronology / list of dates");
+  assert.equal(chronology.table.rows.length,0);
+  assert.ok(!report.overview.includes("Statement Generated on"));
+});
+
+test("date candidates keep a short local extract instead of repeating an entire PDF page", () => {
+  const longPage="Opening balance details. " + "Transaction narrative repeated text. ".repeat(30) +
+    "14 Nov 2026 UPI payment of ₹500.00 to merchant. " + "Closing balance repeated text. ".repeat(30);
+  const onePage=[{
+    id:"pdf-long",name:"Long page.pdf",extension:"pdf",category:"financial",language:"English",
+    status:"extracted",segments:[{location:"Page 2 · line 8",text:longPage}]
+  }];
+  const report=buildStructuredSynopsis({title:"Date review",question:"",template:"professional",documents:onePage});
+  const date=report.dateCandidates.find(item=>item.date==="14 Nov 2026");
+  assert.ok(date);
+  assert.ok(date.text.length < 270);
+});
