@@ -110,6 +110,8 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: |
             gradle -p android --no-daemon connectedDebugAndroidTest
+            # AndroidX Test uninstalls the test target after instrumentation; reinstall the APK before the post-test launch/screenshot.
+            adb install -r android/app/build/outputs/apk/debug/app-debug.apk
             adb shell am start -n com.syntrix.mobile/.MainActivity
             sleep 5
             adb shell screencap -p /sdcard/syntrix-emulator.png
